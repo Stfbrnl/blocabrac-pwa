@@ -1,278 +1,60 @@
 [
   {
-    "uid": "3cCUcWviLPfoLTOLU4nEQnD2HhI2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 2025,
-        "expected": 1958,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "5erGHVpDAnbEzkypzOxKSt1VKo53",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 9150,
-        "expected": 8312,
-        "wasAbsent": false
-      },
-      "seasonScore": {
-        "stored": 260,
-        "expected": 196,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "7SvZhyuXM7gEaQkuLLAKOyRlYFM2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 8305,
-        "expected": 8181,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "7i8Yjr5jSuMYSFK4NHW6Cw7OWS53",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 16010,
-        "expected": 15643,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "9P7EiMY0Urg7mWFMgSiAS5rPfSr2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 200,
-        "expected": 159,
-        "wasAbsent": false
-      },
-      "seasonScore": {
-        "stored": 200,
-        "expected": 159,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "9mCLnKQGYwTZHccaxAmWIaKVy3T2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 3250,
-        "expected": 2946,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "9rai8Q3RjNYv4kz3BPenJT5B0Lz2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 2000,
-        "expected": 1989,
-        "wasAbsent": false
-      },
-      "seasonScore": {
-        "stored": 2000,
-        "expected": 1989,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "AwhYSVGkjceq5xQdSnk9drzAZgr1",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 17455,
-        "expected": 16328,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "DWwvhbqC6hRi9VXhu946IwcDAM43",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 2600,
-        "expected": 2560,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "DsyfChO90eOeDSTS3XWXrI2eX7R2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 18330,
-        "expected": 17597,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "EHEBHrOCtEa7jdktJICt8HFuR492",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 2285,
-        "expected": 2160,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "HxahaagMxuQEbsSOZRYPpWDwF2p2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 775,
-        "expected": 742,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "IrYHC8OKICRoFCXU0ycABQatcLh1",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 460,
-        "expected": 294,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "JDEjAPOqMabIfOh0rBnPkIvZt0J2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 620,
-        "expected": 569,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
     "uid": "KRUvXze9TwZMyG1qXaceIwCsYRF2",
     "existed": true,
     "realDrift": true,
     "drift": {
       "score": {
-        "stored": 4380,
-        "expected": 4311,
+        "stored": 8359,
+        "expected": 8159,
+        "wasAbsent": false
+      },
+      "bouldersValidated": {
+        "stored": 84,
+        "expected": 83,
+        "wasAbsent": false
+      },
+      "colorCounts": {
+        "stored": {
+          "jaune": 12,
+          "vert": 22,
+          "bleu": 28,
+          "violet": 18,
+          "rouge": 4
+        },
+        "expected": {
+          "violet": 17,
+          "jaune": 12,
+          "bleu": 28,
+          "vert": 22,
+          "rouge": 4
+        },
+        "wasAbsent": false
+      },
+      "seasonScore": {
+        "stored": 4048,
+        "expected": 3848,
+        "wasAbsent": false
+      },
+      "seasonColorCounts": {
+        "stored": {
+          "jaune": 6,
+          "vert": 10,
+          "bleu": 11,
+          "violet": 8,
+          "rouge": 4
+        },
+        "expected": {
+          "bleu": 11,
+          "jaune": 6,
+          "vert": 10,
+          "violet": 7,
+          "rouge": 4
+        },
         "wasAbsent": false
       }
     },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "LF7aLWXFziQro3y75dkzozH4uTB3",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 15365,
-        "expected": 14738,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "LlNQheEYzdfXW8PmNbTlNfodQnx2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 350,
-        "expected": 441,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "M9bLCY33GcZfViPgFoXnsOHofdw1",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 430,
-        "expected": 401,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "PJg0Lr4POlfK85IDJ9gIq7zU88l2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 1130,
-        "expected": 1083,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "aGkno50EN5bMlrTGK0nhgmz62K72",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 14615,
-        "expected": 14350,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
+    "fixedAt": "2026-12-01T21:47:02.478Z"
   },
   {
     "uid": "bzDctpExtvPFpZGheUQTWSEJzaw1",
@@ -280,51 +62,56 @@
     "realDrift": true,
     "drift": {
       "score": {
-        "stored": 2630,
-        "expected": 2381,
+        "stored": 9223,
+        "expected": 8823,
+        "wasAbsent": false
+      },
+      "bouldersValidated": {
+        "stored": 44,
+        "expected": 43,
+        "wasAbsent": false
+      },
+      "colorCounts": {
+        "stored": {
+          "vert": 2,
+          "noir": 3,
+          "bleu": 10,
+          "rouge": 13,
+          "violet": 16
+        },
+        "expected": {
+          "noir": 3,
+          "bleu": 10,
+          "rouge": 12,
+          "violet": 16,
+          "vert": 2
+        },
+        "wasAbsent": false
+      },
+      "seasonScore": {
+        "stored": 6842,
+        "expected": 6442,
+        "wasAbsent": false
+      },
+      "seasonColorCounts": {
+        "stored": {
+          "vert": 2,
+          "noir": 3,
+          "bleu": 7,
+          "rouge": 9,
+          "violet": 10
+        },
+        "expected": {
+          "noir": 3,
+          "bleu": 7,
+          "violet": 10,
+          "rouge": 8,
+          "vert": 2
+        },
         "wasAbsent": false
       }
     },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "cpWXzqcB2DfR07Fp8kVodEP5jcI2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 1835,
-        "expected": 1899,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "kMqJEr3TEOeLAVqlCCZloUgKSkD2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 4470,
-        "expected": 4335,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "lTKfW9XbFiSV8scNJWlcR9kz5ck2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 3595,
-        "expected": 3531,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
+    "fixedAt": "2026-12-01T21:47:02.478Z"
   },
   {
     "uid": "nP1TFARqrTgVTZf4Q9dcY1DVju52",
@@ -332,63 +119,57 @@
     "realDrift": true,
     "drift": {
       "score": {
-        "stored": 9535,
-        "expected": 8930,
+        "stored": 10979,
+        "expected": 10929,
+        "wasAbsent": false
+      },
+      "bouldersValidated": {
+        "stored": 62,
+        "expected": 61,
+        "wasAbsent": false
+      },
+      "colorCounts": {
+        "stored": {
+          "jaune": 5,
+          "bleu": 12,
+          "vert": 10,
+          "noir": 2,
+          "violet": 16,
+          "rouge": 17
+        },
+        "expected": {
+          "rouge": 17,
+          "violet": 16,
+          "jaune": 5,
+          "vert": 9,
+          "bleu": 12,
+          "noir": 2
+        },
+        "wasAbsent": false
+      },
+      "seasonScore": {
+        "stored": 2049,
+        "expected": 1999,
+        "wasAbsent": false
+      },
+      "seasonColorCounts": {
+        "stored": {
+          "bleu": 2,
+          "vert": 4,
+          "noir": 1,
+          "violet": 3,
+          "rouge": 3
+        },
+        "expected": {
+          "vert": 3,
+          "rouge": 3,
+          "bleu": 2,
+          "noir": 1,
+          "violet": 3
+        },
         "wasAbsent": false
       }
     },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "rn0hUvGo1WQ0skQZNezk0PesDol2",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 5565,
-        "expected": 5291,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "s4BBjUQqpud2OrI1yVB1XMPpts23",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 1650,
-        "expected": 1568,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "uoJJ1fY0C1SaciK4daec5tejViC3",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 18810,
-        "expected": 19327,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
-  },
-  {
-    "uid": "xqG7J40oE1MhUzQWQDs95NSal5g1",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 280,
-        "expected": 213,
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-11-06T17:59:36.924Z"
+    "fixedAt": "2026-12-01T21:47:02.478Z"
   }
 ]
