@@ -2,7 +2,7 @@
 // des séances Moniteur : à exécuter via `npm run test:rules` (émulateur Firestore
 // requis, cf. package.json). Volontairement hors de src/ pour ne pas être
 // ramassé par `npm test` (qui doit rester rapide et sans dépendance à Java).
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   initializeTestEnvironment,
   assertFails,
@@ -1208,5 +1208,335 @@ describe('boulders : methodCounts / methodVotes (carnet de méthodes)', () => {
     await assertSucceeds(updateDoc(doc(ouvreurDb, 'boulders', BOULDER_ID), {
       methodCounts: { dynamique: 42 }, methodVotes: 42,
     }));
+  });
+});
+
+// ========== Voies clients (2026-12-09-CN-plan-voies-clients-et-spray-wall.md §4) ==========
+// ⚠️ Ces tests sont la SEULE façon de vérifier les règles : le langage des règles Firestore
+// n'est ni compilé par `tsc` ni couvert par `npm test`, et une clause fausse n'échoue qu'en
+// production, sur un refus silencieux au pied du mur.
+describe('client_routes : voies tracées par les grimpeurs', () => {
+  const OUVREUR_UID = 'ouvreur-voies';
+  const ADMIN_UID = 'admin-voies';
+
+  const panValide = (surcharge: Record<string, unknown> = {}) => ({
+    wall: 'Dévers 40°',
+    position: 'centre',
+    photo_public_id: 'blocabrac/sections/spray-1',
+    start_holds: [{ x: 0.1, y: 0.9 }, { x: 0.2, y: 0.88 }],
+    holds: Array.from({ length: 8 }, (_, i) => ({ x: 0.2 + i * 0.07, y: 0.8 - i * 0.07 })),
+    end_holds: [{ x: 0.85, y: 0.12 }],
+    ...surcharge,
+  });
+
+  const voieValide = (uid: string, surcharge: Record<string, unknown> = {}) => ({
+    wall: 'Dévers 40°',
+    name: 'La traversée du mardi',
+    created_by: uid,
+    creator_name: 'Léa M.',
+    proposed_grade: 'bleu',
+    movement_note: 'Crochet de talon sur la grosse prise.',
+    course_only: false,
+    is_active: true,
+    pans: [panValide()],
+    ...surcharge,
+  });
+
+  const seedStaff = async (): Promise<void> => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'users', OUVREUR_UID), { roles: ['ouvreur', 'client'] });
+      await setDoc(doc(db, 'users', ADMIN_UID), { roles: ['admin', 'client'] });
+    });
+  };
+
+  const seedVoie = async (uid: string, surcharge: Record<string, unknown> = {}): Promise<void> => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'client_routes', 'route-1'), voieValide(uid, surcharge));
+    });
+  };
+
+  it('un grimpeur crée sa voie sous son propre nom', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertSucceeds(setDoc(doc(db, 'client_routes', 'route-1'), voieValide(CLIENT_UID)));
+  });
+
+  it("refuse une voie créée au nom de quelqu'un d'autre", async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertFails(setDoc(doc(db, 'client_routes', 'route-1'), voieValide(OTHER_CLIENT_UID)));
+  });
+
+  it('refuse un visiteur non authentifié, en lecture comme en écriture', async () => {
+    await seedVoie(CLIENT_UID);
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(db, 'client_routes', 'route-1')));
+    await assertFails(setDoc(doc(db, 'client_routes', 'route-2'), voieValide(CLIENT_UID)));
+  });
+
+  it('laisse tout compte authentifié LIRE les voies des autres — une voie est faite pour être trouvée', async () => {
+    await seedVoie(CLIENT_UID);
+    const db = testEnv.authenticatedContext(OTHER_CLIENT_UID).firestore();
+    await assertSucceeds(getDoc(doc(db, 'client_routes', 'route-1')));
+  });
+
+  // ⚠️ REFUS, jamais normalisation : une cotation hors des huit couleurs canoniques est
+  // refusée. La production porte déjà sept blocs à `difficulty` non canonique, et ce champ-ci
+  // est écrit par les clients — donc à l'échelle de la salle.
+  it.each(['noire', 'Rouge', 'mystere', '7a', ''])(
+    'refuse la cotation non canonique « %s »',
+    async (grade) => {
+      const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+      await assertFails(
+        setDoc(doc(db, 'client_routes', 'route-1'), voieValide(CLIENT_UID, { proposed_grade: grade }))
+      );
+    }
+  );
+
+  it('accepte les huit couleurs canoniques', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    const couleurs = ['jaune', 'vert', 'bleu', 'violet', 'rouge', 'noir', 'blanc', 'rose'];
+    // Taille d'abord : une liste amputée passerait verte en ne vérifiant que ce qui reste.
+    expect(couleurs).toHaveLength(8);
+    for (const couleur of couleurs) {
+      await assertSucceeds(
+        setDoc(doc(db, 'client_routes', `route-${couleur}`), voieValide(CLIENT_UID, { proposed_grade: couleur }))
+      );
+    }
+  });
+
+  it('refuse un nom vide et un nom au-delà de 60 caractères', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertFails(setDoc(doc(db, 'client_routes', 'r-vide'), voieValide(CLIENT_UID, { name: '' })));
+    await assertFails(
+      setDoc(doc(db, 'client_routes', 'r-long'), voieValide(CLIENT_UID, { name: 'x'.repeat(61) }))
+    );
+    await assertSucceeds(
+      setDoc(doc(db, 'client_routes', 'r-pile'), voieValide(CLIENT_UID, { name: 'x'.repeat(60) }))
+    );
+  });
+
+  it('refuse une note de mouvement au-delà de 300 caractères, et accepte null', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertFails(
+      setDoc(doc(db, 'client_routes', 'r-note'), voieValide(CLIENT_UID, { movement_note: 'n'.repeat(301) }))
+    );
+    await assertSucceeds(
+      setDoc(doc(db, 'client_routes', 'r-null'), voieValide(CLIENT_UID, { movement_note: null }))
+    );
+  });
+
+  // 🔴 Le plafond de prises borne la TAILLE DU DOCUMENT, et c'est le vrai enjeu :
+  // `client_routes` est chargé en masse par mur, donc une liste sans borne reproduirait le
+  // problème de coût qui a fait sortir les images base64 des documents de blocs.
+  it('refuse plus de 40 prises marquées sur une section', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    const trop = panValide({ holds: Array.from({ length: 40 }, (_, i) => ({ x: i / 40, y: 0.5 })) });
+    await assertFails(setDoc(doc(db, 'client_routes', 'r-trop'), voieValide(CLIENT_UID, { pans: [trop] })));
+  });
+
+  it('refuse une position de section hors du vocabulaire clos', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertFails(
+      setDoc(doc(db, 'client_routes', 'r-pos'), voieValide(CLIENT_UID, { pans: [panValide({ position: 'milieu' })] }))
+    );
+  });
+
+  it('refuse un pan sans identifiant de photo — une voie sans ancre ne peut jamais mourir', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertFails(
+      setDoc(doc(db, 'client_routes', 'r-ancre'), voieValide(CLIENT_UID, { pans: [panValide({ photo_public_id: '' })] }))
+    );
+  });
+
+  it('accepte une voie inter-murs à deux sections, et refuse au-delà de trois', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    const deux = [
+      panValide({ wall: 'Güllich', position: 'droit', photo_public_id: 'p-gul' }),
+      panValide({ wall: 'Réta Adultes', position: 'gauche', photo_public_id: 'p-reta' }),
+    ];
+    await assertSucceeds(
+      setDoc(doc(db, 'client_routes', 'r-inter'), voieValide(CLIENT_UID, { wall: 'Güllich', pans: deux }))
+    );
+    const quatre = [...deux, panValide({ position: 'centre' }), panValide({ position: 'gauche' })];
+    await assertFails(
+      setDoc(doc(db, 'client_routes', 'r-quatre'), voieValide(CLIENT_UID, { pans: quatre }))
+    );
+  });
+
+  it('refuse une voie sans aucun pan', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertFails(setDoc(doc(db, 'client_routes', 'r-nopan'), voieValide(CLIENT_UID, { pans: [] })));
+  });
+
+  it('un créateur corrige sa voie, mais ne peut pas en changer le propriétaire', async () => {
+    await seedVoie(CLIENT_UID);
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertSucceeds(updateDoc(doc(db, 'client_routes', 'route-1'), { name: 'Nouveau nom' }));
+    await assertFails(updateDoc(doc(db, 'client_routes', 'route-1'), { created_by: OTHER_CLIENT_UID }));
+  });
+
+  it("un autre grimpeur ne peut ni modifier ni supprimer la voie de quelqu'un", async () => {
+    await seedVoie(CLIENT_UID);
+    const db = testEnv.authenticatedContext(OTHER_CLIENT_UID).firestore();
+    await assertFails(updateDoc(doc(db, 'client_routes', 'route-1'), { name: 'Piraté' }));
+    await assertFails(updateDoc(doc(db, 'client_routes', 'route-1'), { is_active: false }));
+    await assertFails(deleteDoc(doc(db, 'client_routes', 'route-1')));
+  });
+
+  it("l'ouvreur RETIRE une voie, et SEULEMENT ça", async () => {
+    await seedStaff();
+    await seedVoie(CLIENT_UID);
+    const db = testEnv.authenticatedContext(OUVREUR_UID).firestore();
+    await assertSucceeds(updateDoc(doc(db, 'client_routes', 'route-1'), { is_active: false }));
+    // ⚠️ Le périmètre du geste de modération est tenu par la RÈGLE, pas par l'écran : un
+    // ouvreur ne réécrit ni le nom, ni la note, ni la cotation de quelqu'un d'autre.
+    await assertFails(updateDoc(doc(db, 'client_routes', 'route-1'), { name: 'Renommée par le staff' }));
+    await assertFails(updateDoc(doc(db, 'client_routes', 'route-1'), { proposed_grade: 'rose' }));
+    await assertFails(
+      updateDoc(doc(db, 'client_routes', 'route-1'), { is_active: false, name: 'Et renommée' })
+    );
+  });
+
+  it('le créateur supprime sa voie, et un admin aussi', async () => {
+    await seedStaff();
+    await seedVoie(CLIENT_UID);
+    const clientDb = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertSucceeds(deleteDoc(doc(clientDb, 'client_routes', 'route-1')));
+    await seedVoie(CLIENT_UID);
+    const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+    await assertSucceeds(deleteDoc(doc(adminDb, 'client_routes', 'route-1')));
+  });
+
+  it("l'ouvreur ne SUPPRIME pas une voie : son chemin de retrait est is_active", async () => {
+    // ⚠️ Même invariant que les blocs : une voie périmée reste, elle ne s'affiche plus. Son
+    // créateur doit pouvoir la retrouver, et une remise à zéro mal faite se répare.
+    await seedStaff();
+    await seedVoie(CLIENT_UID);
+    const db = testEnv.authenticatedContext(OUVREUR_UID).firestore();
+    await assertFails(deleteDoc(doc(db, 'client_routes', 'route-1')));
+  });
+});
+
+describe('client_route_ascents : une ascension par grimpeur, écrite par lui-même', () => {
+  const ROUTE_ID = 'route-1';
+  const ascension = (uid: string, surcharge: Record<string, unknown> = {}) => ({
+    user_id: uid,
+    route_id: ROUTE_ID,
+    success: true,
+    attempts: 3,
+    proposed_grade: 'violet',
+    note: 'Dur pour la taille.',
+    ...surcharge,
+  });
+
+  it('un grimpeur enregistre son ascension sous son identifiant déterministe', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertSucceeds(
+      setDoc(doc(db, 'client_route_ascents', `${CLIENT_UID}_${ROUTE_ID}`), ascension(CLIENT_UID))
+    );
+  });
+
+  it("refuse une ascension posée sous l'identifiant d'un autre grimpeur", async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertFails(
+      setDoc(doc(db, 'client_route_ascents', `${OTHER_CLIENT_UID}_${ROUTE_ID}`), ascension(OTHER_CLIENT_UID))
+    );
+    // Et un identifiant qui ne correspond pas à la voie annoncée : la règle le recoupe sans
+    // aucune lecture supplémentaire, c'est tout l'intérêt de l'identifiant déterministe.
+    await assertFails(
+      setDoc(doc(db, 'client_route_ascents', `${CLIENT_UID}_autre-voie`), ascension(CLIENT_UID))
+    );
+  });
+
+  it('accepte un échec sans nombre d’essais, et refuse un essai nul ou négatif', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    const id = `${CLIENT_UID}_${ROUTE_ID}`;
+    await assertSucceeds(
+      setDoc(doc(db, 'client_route_ascents', id), ascension(CLIENT_UID, { success: false, attempts: null }))
+    );
+    await assertFails(
+      setDoc(doc(db, 'client_route_ascents', id), ascension(CLIENT_UID, { attempts: 0 }))
+    );
+    await assertFails(
+      setDoc(doc(db, 'client_route_ascents', id), ascension(CLIENT_UID, { attempts: -3 }))
+    );
+  });
+
+  it('refuse une cotation non canonique et une note trop longue', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    const id = `${CLIENT_UID}_${ROUTE_ID}`;
+    await assertFails(
+      setDoc(doc(db, 'client_route_ascents', id), ascension(CLIENT_UID, { proposed_grade: 'noire' }))
+    );
+    await assertFails(
+      setDoc(doc(db, 'client_route_ascents', id), ascension(CLIENT_UID, { note: 'x'.repeat(301) }))
+    );
+    await assertSucceeds(
+      setDoc(doc(db, 'client_route_ascents', id), ascension(CLIENT_UID, { proposed_grade: null, note: null }))
+    );
+  });
+
+  it('laisse tout compte authentifié lire les ascensions — c’est la cotation de consensus', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(
+        doc(context.firestore(), 'client_route_ascents', `${CLIENT_UID}_${ROUTE_ID}`),
+        ascension(CLIENT_UID)
+      );
+    });
+    const db = testEnv.authenticatedContext(OTHER_CLIENT_UID).firestore();
+    await assertSucceeds(getDoc(doc(db, 'client_route_ascents', `${CLIENT_UID}_${ROUTE_ID}`)));
+  });
+
+  it("un autre grimpeur ne peut pas réécrire ni supprimer l'ascension de quelqu'un", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(
+        doc(context.firestore(), 'client_route_ascents', `${CLIENT_UID}_${ROUTE_ID}`),
+        ascension(CLIENT_UID)
+      );
+    });
+    const db = testEnv.authenticatedContext(OTHER_CLIENT_UID).firestore();
+    await assertFails(
+      updateDoc(doc(db, 'client_route_ascents', `${CLIENT_UID}_${ROUTE_ID}`), { success: false })
+    );
+    await assertFails(deleteDoc(doc(db, 'client_route_ascents', `${CLIENT_UID}_${ROUTE_ID}`)));
+  });
+});
+
+describe('app_config/murs : qui écrit le mode des murs', () => {
+  const OUVREUR_UID = 'ouvreur-murs';
+  const patch = { walls: { 'Dévers 40°': { mode: 'spray' } } };
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'users', OUVREUR_UID), { roles: ['ouvreur', 'client'] });
+    });
+  });
+
+  it("l'ouvreur écrit le document des murs — c'est lui qui remet un mur à zéro", async () => {
+    const db = testEnv.authenticatedContext(OUVREUR_UID).firestore();
+    await assertSucceeds(setDoc(doc(db, 'app_config', 'murs'), patch, { merge: true }));
+  });
+
+  // 🔴 L'ouverture est bornée au SEUL identifiant concerné, jamais à la collection : la
+  // fenêtre de saison (`classement_saison`) décide qui se qualifie pour la Finale, et elle
+  // reste réservée à l'admin.
+  it("l'ouvreur n'écrit AUCUN autre document de configuration", async () => {
+    const db = testEnv.authenticatedContext(OUVREUR_UID).firestore();
+    await assertFails(
+      setDoc(doc(db, 'app_config', 'classement_saison'), { debut: '2026-11-01' }, { merge: true })
+    );
+  });
+
+  it('un client ordinaire ne peut pas changer le mode d’un mur', async () => {
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertFails(setDoc(doc(db, 'app_config', 'murs'), patch, { merge: true }));
+  });
+
+  it('tout compte authentifié peut LIRE le mode des murs', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'app_config', 'murs'), patch);
+    });
+    const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
+    await assertSucceeds(getDoc(doc(db, 'app_config', 'murs')));
   });
 });

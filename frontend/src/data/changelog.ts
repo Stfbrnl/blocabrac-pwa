@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 // à chaque nouvelle fonctionnalité visible côté client — l'historique complet vit dans
 // les commits git.
 export const changelog: ChangelogEntry[] = [
+  // ⚠️ Cette entrée décrit UNIQUEMENT la 2.84 (voir l'en-tête du fichier). Les trois points
+  // sont ce qu'un grimpeur CONSTATE : il peut tracer sa ligne sur le mur de pan, elle
+  // disparaît quand le mur est repris, et elle ne rapporte aucun point. 🔴 Ce dernier point
+  // est annoncé D'EMBLÉE et sans détour : un grimpeur qui invente et cote sa propre voie
+  // s'attendrait à être crédité, et le découvrir après coup se lirait comme un défaut. Le
+  // modèle de données (une collection à part, l'ancre par photo de section) est un moyen, pas
+  // une nouveauté visible — il n'est donc pas annoncé ici.
+  {
+    version: '2.84',
+    date: '2026-12-09',
+    title: 'Tracez vos propres voies sur le pan',
+    items: [
+      'Sur un mur passé en « pan » par l’ouvreur — le Dévers 40° pour commencer — vous pouvez tracer votre propre voie sur la photo du mur : vous marquez le départ, les prises dans l’ordre, l’arrivée, vous lui donnez un nom, une couleur proposée et, si vous voulez, une note sur le mouvement. Les autres grimpeurs la retrouvent, l’essaient et proposent leur propre cotation.',
+      'Une voie que vous tracez ne rapporte AUCUN point : ni au classement du jour, ni à celui de la saison, ni aux badges ou au niveau. C’est voulu, et c’est ce qui permet de vous laisser coter vous-même. Ce que vous y gagnez, c’est que votre ligne existe pour les autres.',
+      'Une voie vit le temps du mur : dès que l’ouvreur reprend la photo d’une section — parce qu’il a changé les prises — les voies qui s’y appuyaient cessent de s’afficher. Elles ne sont pas supprimées : vous les retrouvez dans « Mes voies », marquées « mur remis à zéro », avec leur tracé.',
+    ],
+  },
   // ⚠️ Cette entrée décrit UNIQUEMENT la 2.83 (voir l'en-tête du fichier). Les trois points
   // sont ce qu'un grimpeur CONSTATE : son âge affiché était faux une partie de l'année, son
   // diplôme téléchargé sortait sans son fond, et son profil ne lui disait pas d'où venait sa

@@ -221,6 +221,68 @@ service cloud.firestore {
              (oldList.size() < 4 || newList[3] == oldList[3]);
     }
 
+    // ========== Voies clients (2026-12-09-CN-plan-voies-clients-et-spray-wall.md §4) ==========
+    // ⚠️ VOCABULAIRE DES COTATIONS, recopié mot pour mot depuis gymConfig.ts (colorGrades) —
+    // À GARDER SYNCHRONISÉ À LA MAIN, exactement comme methodVocabulary(). Un contrat de test
+    // (frontend/test/contrats/voiesClients.test.ts) compare les deux listes et rougit si elles
+    // divergent : ce n'est pas une vérification de style, c'est la seule chose qui empêche une
+    // couleur ajoutée dans la salle d'être refusée côté serveur sans aucun message.
+    //
+    // 🔴 'mystere' n'y est PAS : une voie client propose une cotation publique, et « Mystère »
+    // n'est pas une cotation mais l'absence annoncée de cotation publique. Même refus
+    // qu'ailleurs : explicite ou refus, jamais une normalisation silencieuse.
+    function colorVocabulary() {
+      return ['jaune', 'vert', 'bleu', 'violet', 'rouge', 'noir', 'blanc', 'rose'];
+    }
+
+    // Un PAN de voie : la part d'une voie qui vit sur une section. Le plafond de prises borne
+    // la TAILLE DU DOCUMENT, et c'est le vrai enjeu — `client_routes` est chargé en masse par
+    // mur, donc une liste sans borne reproduirait exactement le problème de coût qui a fait
+    // sortir les images base64 des documents de blocs.
+    function isValidClientRoutePan(pan) {
+      return pan.wall is string && pan.wall.size() > 0 && pan.wall.size() <= 60 &&
+             pan.position in ['gauche', 'centre', 'droit'] &&
+             pan.photo_public_id is string && pan.photo_public_id.size() > 0 &&
+             pan.holds is list && pan.start_holds is list && pan.end_holds is list &&
+             pan.holds.size() + pan.start_holds.size() + pan.end_holds.size() <= 40;
+    }
+
+    // ⚠️ DÉPLIÉ, comme isAppendOnly4 : le langage des règles n'a pas de boucle. Le plafond de
+    // 3 sections par voie est donc ici une contrainte DURE (une quatrième section n'aurait
+    // aucune position restante à occuper), et relever PANS_PAR_VOIE_MAX côté client
+    // demanderait d'ajouter une ligne ici — sinon l'écriture serait refusée sans message.
+    function areValidClientRoutePans(pans) {
+      return pans is list && pans.size() >= 1 && pans.size() <= 3 &&
+             isValidClientRoutePan(pans[0]) &&
+             (pans.size() < 2 || isValidClientRoutePan(pans[1])) &&
+             (pans.size() < 3 || isValidClientRoutePan(pans[2]));
+    }
+
+    // 🔴 Les trois champs libres sont LE PREMIER TEXTE MULTI-AUTEUR de l'application, écrit
+    // par n'importe quel compte — les comptes de mineurs compris — et lu par tous les autres.
+    // Les plafonds vivent donc ici ET dans le formulaire : « un plafond côté client seul ne
+    // tient rien » (même leçon qu'openerNote et ses 300 caractères).
+    function isValidClientRoute(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 60 &&
+             data.creator_name is string && data.creator_name.size() <= 60 &&
+             data.proposed_grade in colorVocabulary() &&
+             (!('movement_note' in data) || data.movement_note == null ||
+              (data.movement_note is string && data.movement_note.size() <= 300)) &&
+             data.wall is string && data.wall.size() > 0 && data.wall.size() <= 60 &&
+             data.course_only is bool &&
+             data.is_active is bool &&
+             areValidClientRoutePans(data.pans);
+    }
+
+    function isValidClientRouteAscent(data) {
+      return data.user_id == request.auth.uid &&
+             data.route_id is string && data.route_id.size() > 0 &&
+             data.success is bool &&
+             (data.attempts == null || (data.attempts is int && data.attempts >= 1 && data.attempts <= 999)) &&
+             (data.proposed_grade == null || data.proposed_grade in colorVocabulary()) &&
+             (data.note == null || (data.note is string && data.note.size() <= 300));
+    }
+
     // ========== 1. Utilisateurs ==========
     match /users/{userId} {
       allow read: if request.auth != null &&
@@ -280,7 +342,14 @@ service cloud.firestore {
     // jamais soumis à ces règles — rien à ouvrir ici pour lui.
     match /app_config/{configId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null && isUserRole("admin");
+      // ✅ 2026-12-09-CN-plan-voies-clients-et-spray-wall.md §6 : le document `murs` (mode de
+      // chaque mur, sections, photo de référence courante de chacune) est écrit par
+      // l'OUVREUR — c'est lui qui remet un mur à zéro et qui reprend la photo. Les autres
+      // documents de configuration (la fenêtre de saison, notamment) restent réservés à
+      // l'admin : l'ouverture est bornée au seul identifiant concerné, jamais à la collection.
+      allow write: if request.auth != null &&
+                     (isUserRole("admin") ||
+                      (configId == "murs" && isUserRole("ouvreur")));
     }
 
     // ✅ Archive figée du top 10 garçons / top 10 filles de fin de saison
@@ -830,7 +899,78 @@ service cloud.firestore {
       allow delete: if request.auth != null && resource.data.created_by == request.auth.uid;
     }
 
-    // ========== 18. Par défaut ==========
+    // ========== 18. Voies tracées par les grimpeurs ==========
+    // ✅ docs/plans/2026-12-09-CN-plan-voies-clients-et-spray-wall.md §4.
+    //
+    // 🔴 POURQUOI UNE COLLECTION À PART, ET CE N'EST PAS UN CHOIX : `boulders/update` est AU
+    // PLAFOND du moteur de règles Firestore (mesuré le 07/11/2026 — `PERMISSION_DENIED:
+    // maximum of 1000 expressions to evaluate has been reached`). La marge y est nulle, et
+    // toute clause ajoutée la fait basculer. Les voies clients ne peuvent donc pas vivre dans
+    // `boulders` ; leur collection propre repart d'un budget d'expressions neuf.
+    //
+    // 🔴 ET AUCUN POINT N'EST EN JEU (§1) : rien ici ne touche `classement_profiles`,
+    // `colorCounts`, les badges ni la saison. C'est ce qui rend ces règles triviales — un
+    // grimpeur qui invente sa ligne et la cote lui-même ne peut rien s'octroyer.
+    match /client_routes/{routeId} {
+      // Lecture large, comme `classement_profiles` : une voie est faite pour être trouvée par
+      // les autres grimpeurs. ⚠️ Le drapeau `course_only` n'est donc PAS une protection, c'est
+      // une convention d'affichage — dit ainsi pour ne pas refaire l'erreur de
+      // `classementOptIn`, présenté comme un choix alors qu'il n'était qu'un filtre de requête.
+      allow read: if request.auth != null;
+
+      // N'importe quel compte peut tracer sa voie, mais seulement SOUS SON PROPRE NOM.
+      allow create: if request.auth != null &&
+                      request.resource.data.created_by == request.auth.uid &&
+                      isValidClientRoute(request.resource.data);
+
+      allow update: if request.auth != null &&
+                      (
+                        // ① Le créateur corrige sa voie : le propriétaire ne change jamais.
+                        (resource.data.created_by == request.auth.uid &&
+                         request.resource.data.created_by == resource.data.created_by &&
+                         isValidClientRoute(request.resource.data)) ||
+                        // ② MODÉRATION : l'ouvreur et l'admin peuvent RETIRER une voie
+                        // (`is_active: false`), et seulement ça — pas réécrire le nom, la
+                        // note ni la cotation de quelqu'un d'autre. `hasOnly` borne le diff,
+                        // donc le périmètre du geste est tenu par la règle, pas par l'écran.
+                        //
+                        // ⚠️ LIMITE CONNUE, à savoir avant que ça se pose (§2 bis du plan) :
+                        // la NOTE d'un grimpeur vit sur SON document d'ascension, qu'il
+                        // possède. Retirer une note déplacée demanderait une clause de
+                        // modération croisée, que ce lot n'ajoute pas.
+                        ((isUserRole("ouvreur") || isUserRole("admin")) &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is_active']) &&
+                         request.resource.data.is_active is bool)
+                      );
+
+      // ⚠️ La suppression n'est PAS le chemin de retrait : une voie périmée reste, elle ne
+      // s'affiche plus (même invariant que les blocs). Elle n'existe que pour qu'un créateur
+      // puisse effacer un essai, et pour l'admin.
+      allow delete: if request.auth != null &&
+                      (resource.data.created_by == request.auth.uid || isUserRole("admin"));
+    }
+
+    // ✅ §4 : une ascension PAR GRIMPEUR, écrite par lui-même. Identifiant déterministe
+    // `{uid}_{routeId}`, dont la règle dépend pour ne rien avoir à relire.
+    //
+    // 🔴 POURQUOI DEUX DOCUMENTS ET PAS UN COMPTEUR SUR LA VOIE : un compteur de répétitions
+    // sur le document de la voie ferait écrire chaque grimpeur dans un document qu'il ne
+    // possède pas. C'est exactement ce que le motif `classement_profiles` interdit — « c'est
+    // le grimpeur SOURCE qui recopie son propre résumé ». Un document par grimpeur garde
+    // chaque écriture chez son propriétaire, et c'est pour ça que ces règles tiennent en
+    // quatre lignes.
+    match /client_route_ascents/{docId} {
+      // Lecture large : c'est elle qui permet d'afficher la cotation de CONSENSUS d'une voie
+      // (« 10 avis : bleu ») à l'ouverture de cette voie — et d'une seule, jamais dans la liste.
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null &&
+                              docId == request.auth.uid + "_" + request.resource.data.route_id &&
+                              isValidClientRouteAscent(request.resource.data);
+      allow delete: if request.auth != null &&
+                      (resource.data.user_id == request.auth.uid || isUserRole("admin"));
+    }
+
+    // ========== 19. Par défaut ==========
     match /{otherDocument=**} {
       allow read, write: if false;
     }

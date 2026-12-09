@@ -22,6 +22,16 @@ const boulderColorHex = (color?: string): string => {
 };
 import { uploadBoulderImage, getBoulderImageUrl } from '../../../services/imageStorage';
 import { buildOuvreurOptions, type StaffAccountOption } from '../../../utils/staffAccounts';
+// ✅ docs/plans/2026-12-09-CN-plan-voies-clients-et-spray-wall.md §2 bis : le
+// redimensionnement et la conversion étaient écrits DEUX FOIS, mot pour mot, dans ce
+// fichier et dans l'autre formulaire d'ouvreur — deux écrans que personne n'ouvre jamais
+// côte à côte. Et le chantier change justement la valeur qui divergeait (la résolution de
+// stockage). Une seule implémentation, donc, et un contrat qui l'exige.
+import { resizeAndCompressImage, dataUrlToFile } from '../../../utils/imageResize';
+// ✅ §2 bis : le rayon des cercles était ABSOLU (15 px) alors que les positions sont
+// relatives — relever la résolution de 800 à 1600 px aurait donc divisé par deux la
+// taille apparente des marques, soit un correctif qui dégrade ce qu'il visait.
+import { rayonMarqueur } from '../../../utils/holdMarkers';
 
 interface RelativeHold {
   x: number;
@@ -79,57 +89,7 @@ const colorRatings: ColorRating[] = [
   mysteryGrade
 ];
 
-const resizeAndCompressImage = (file: File, maxWidth: number = 800, quality: number = 0.7): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      img.src = e.target?.result as string;
-    };
-    reader.readAsDataURL(file);
 
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        reject(new Error('Impossible de créer le contexte 2D'));
-        return;
-      }
-
-      const ratio = maxWidth / img.width;
-      canvas.width = maxWidth;
-      canvas.height = Math.round(img.height * ratio);
-
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-      canvas.toBlob(
-        (blob) => {
-          if (!blob) {
-            reject(new Error('Impossible de créer le blob'));
-            return;
-          }
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(blob);
-        },
-        'image/jpeg',
-        quality
-      );
-    };
-    img.onerror = reject;
-  });
-};
-
-const dataUrlToFile = (dataUrl: string, filename: string): File => {
-  const [header, base64Data] = dataUrl.split(',');
-  const mimeMatch = header.match(/:(.*?);/);
-  const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
-  const binary = atob(base64Data);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new File([bytes], filename, { type: mime });
-};
 
 export default function DailyBoulderForm(): JSX.Element {
   const { wall } = useParams<{ wall: string }>();
@@ -257,14 +217,14 @@ export default function DailyBoulderForm(): JSX.Element {
       ctx.fillStyle = 'rgba(255, 255, 0, 0.5)';
       formData.annotations.start_holds.forEach((hold: RelativeHold): void => {
         ctx.beginPath();
-        ctx.arc(hold.x * canvas.width, hold.y * canvas.height, 15, 0, 2 * Math.PI);
+        ctx.arc(hold.x * canvas.width, hold.y * canvas.height, rayonMarqueur(canvas.width), 0, 2 * Math.PI);
         ctx.fill();
       });
 
       ctx.fillStyle = 'rgba(0, 255, 0, 0.5)';
       formData.annotations.end_holds.forEach((hold: RelativeHold): void => {
         ctx.beginPath();
-        ctx.arc(hold.x * canvas.width, hold.y * canvas.height, 15, 0, 2 * Math.PI);
+        ctx.arc(hold.x * canvas.width, hold.y * canvas.height, rayonMarqueur(canvas.width), 0, 2 * Math.PI);
         ctx.fill();
       });
     };
@@ -315,7 +275,7 @@ export default function DailyBoulderForm(): JSX.Element {
     const file: File | undefined = e.target.files?.[0];
     if (!file) return;
 
-    resizeAndCompressImage(file, 800, 0.7)
+    resizeAndCompressImage(file)
       .then((resizedImageBase64: string) => {
         setFormData((prev) => ({
           ...prev,
@@ -416,14 +376,14 @@ export default function DailyBoulderForm(): JSX.Element {
                 ctx.fillStyle = 'rgba(255, 255, 0, 0.5)';
                 formData.annotations.start_holds.forEach((hold: RelativeHold): void => {
                   ctx.beginPath();
-                  ctx.arc(hold.x * canvas.width, hold.y * canvas.height, 15, 0, 2 * Math.PI);
+                  ctx.arc(hold.x * canvas.width, hold.y * canvas.height, rayonMarqueur(canvas.width), 0, 2 * Math.PI);
                   ctx.fill();
                 });
 
                 ctx.fillStyle = 'rgba(0, 255, 0, 0.5)';
                 formData.annotations.end_holds.forEach((hold: RelativeHold): void => {
                   ctx.beginPath();
-                  ctx.arc(hold.x * canvas.width, hold.y * canvas.height, 15, 0, 2 * Math.PI);
+                  ctx.arc(hold.x * canvas.width, hold.y * canvas.height, rayonMarqueur(canvas.width), 0, 2 * Math.PI);
                   ctx.fill();
                 });
                 resolve();

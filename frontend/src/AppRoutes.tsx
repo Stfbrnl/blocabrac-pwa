@@ -22,6 +22,10 @@ const ClientMessages = lazy(() => import('./pages/Client/Messages/ClientMessages
 const ClientClassement = lazy(() => import('./pages/Client/Classement/ClientClassement'));
 const ClientFriends = lazy(() => import('./pages/Client/Friends/ClientFriends'));
 const ClientHelp = lazy(() => import('./pages/Client/Help/ClientHelp'));
+// ✅ docs/plans/2026-12-09-CN-plan-voies-clients-et-spray-wall.md : voies tracées par les
+// grimpeurs eux-mêmes (spray-wall et, en phase 2, murs normaux). Aucun point, jamais.
+const ClientRoutes = lazy(() => import('./pages/Client/Routes/ClientRoutes'));
+const ClientRouteForm = lazy(() => import('./pages/Client/Routes/ClientRouteForm'));
 
 // Pages Ouvreur
 const OuvreurScreen = lazy(() => import('./pages/Ouvreur/OuvreurScreen'));
@@ -30,6 +34,7 @@ const DailyBoulderForm = lazy(() => import('./pages/Ouvreur/DailyBoulders/DailyB
 const CompetitionBouldersList = lazy(() => import('./pages/Ouvreur/CompetitionBoulders/CompetitionBouldersList'));
 const CompetitionBoulderForm = lazy(() => import('./pages/Ouvreur/CompetitionBoulders/CompetitionBoulderForm'));
 const ReportsAndStats = lazy(() => import('./pages/Ouvreur/ReportsAndStats/ReportsAndStats'));
+const WallModesManager = lazy(() => import('./pages/Ouvreur/WallModes/WallModesManager'));
 const BoulderStats = lazy(() => import('./pages/Ouvreur/ReportsAndStats/BoulderStats'));
 const CompetitionBoulderStats = lazy(() => import('./pages/Ouvreur/ReportsAndStats/CompetitionBoulderStats'));
 
@@ -89,6 +94,10 @@ export default function AppRoutes() {
             ses éventuels autres rôles (voir AdminUsers.tsx + firestore.rules). */}
         <Route path="/client/friends" element={<ProtectedRoute role="client"><ClientFriends /></ProtectedRoute>} />
         <Route path="/client/aide" element={<ProtectedRoute role="client"><ClientHelp /></ProtectedRoute>} />
+        {/* ✅ Voies des grimpeurs : rôle "client", donc ouvert à tout le monde, staff compris
+            (tout compte porte ce rôle). Un moniteur y crée ses voies de cours. */}
+        <Route path="/client/voies" element={<ProtectedRoute role="client"><ClientRoutes /></ProtectedRoute>} />
+        <Route path="/client/voies/nouvelle" element={<ProtectedRoute role="client"><ClientRouteForm /></ProtectedRoute>} />
 
         {/* ========== ROUTES OUVREUR ========== */}
         <Route path="/ouvreur" element={<ProtectedRoute role="ouvreur"><OuvreurScreen /></ProtectedRoute>} />
@@ -97,6 +106,9 @@ export default function AppRoutes() {
         <Route path="/ouvreur/competition-boulders" element={<ProtectedRoute role="ouvreur"><CompetitionBouldersList /></ProtectedRoute>} />
         <Route path="/ouvreur/competition-boulders/:competitionId/add" element={<ProtectedRoute role="ouvreur"><CompetitionBoulderForm /></ProtectedRoute>} />
         <Route path="/ouvreur/competition-boulders/:competitionId/edit/:boulderId" element={<ProtectedRoute role="ouvreur"><CompetitionBoulderForm /></ProtectedRoute>} />
+        {/* ✅ Mode des murs et photos de référence des sections : admin OU ouvreur — c'est
+            l'ouvreur qui remet un mur à zéro, mais l'admin doit pouvoir basculer le mode. */}
+        <Route path="/ouvreur/murs" element={<ProtectedRoute allowedRoles={['admin', 'ouvreur']}><WallModesManager /></ProtectedRoute>} />
         <Route path="/ouvreur/reports-and-stats" element={<ProtectedRoute role="ouvreur"><ReportsAndStats /></ProtectedRoute>} />
         <Route path="/ouvreur/reports-and-stats/boulders/:wall" element={<ProtectedRoute role="ouvreur"><BoulderStats /></ProtectedRoute>} />
         <Route path="/ouvreur/reports-and-stats/competitions" element={<ProtectedRoute role="ouvreur"><CompetitionBoulderStats /></ProtectedRoute>} />

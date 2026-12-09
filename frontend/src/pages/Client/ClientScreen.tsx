@@ -842,6 +842,18 @@ const ClientScreen: React.FC = () => {
             </Button>
           )}
 
+          {/* ✅ docs/plans/2026-12-09-CN-plan-voies-clients-et-spray-wall.md : voies tracées
+              par les grimpeurs eux-mêmes. Toujours visible — l'écran dit lui-même si aucun mur
+              n'y est ouvert, plutôt que de disparaître sans explication. */}
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={() => navigate('/client/voies')}
+            sx={{ p: 2 }}
+          >
+            Voies des grimpeurs
+          </Button>
+
           {/* Potes de grimpe : ajout d'amis, statut "je grimpe", prochaine session */}
           <Button
             variant="contained"

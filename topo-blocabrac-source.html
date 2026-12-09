@@ -243,6 +243,7 @@
     <tr><td class="label">Classement des grimpeurs</td><td>Optionnel (case à cocher dans le profil — désactiver retire aussi de la qualification pour la Finale, voir page 06). Deux vues au choix : classement général (cumulé depuis la création du compte) et classement de la saison en cours. Avant l'ouverture de la saison, l'onglet affiche ses dates au lieu d'un tableau vide.</td></tr>
     <tr><td class="label">Mes cours</td><td>Visible seulement si inscrit aux cours : séances à venir, du jour, archivées ; mini-compétitions incluses ; messagerie avec son moniteur.</td></tr>
     <tr><td class="label">Potes de grimpe</td><td>Entièrement optionnel : ajout d'amis (double acceptation), statut « je grimpe en ce moment » (expire seul), prochaine session partagée. Défis à 2-6 potes : premier à un seuil (cible = une couleur, ou « mon niveau max / max −1 » résolu par participant), plus de progrès sur une période, meilleur score sur un même bloc, ou défi déclaratif (traversée, bloc inventé…) — progression automatique depuis le quotidien, sauf le déclaratif validé soi-même. Le créateur peut supprimer son défi à tout moment.</td></tr>
+    <tr><td class="label">Voies des grimpeurs</td><td>Sur un mur passé en <b>pan</b> par l'ouvreur (le Dévers 40° pour commencer), chaque grimpeur trace sa propre voie sur la photo de référence du mur : départ, prises dans l'ordre, arrivée, nom, couleur proposée et note de mouvement facultative. Les autres l'essaient et proposent leur cotation ; les deux cotations s'affichent côte à côte, sans moyenne. Une voie peut enchaîner deux ou trois sections, y compris sur deux murs voisins. <b>Une voie ne rapporte aucun point</b> — ni classement, ni badge, ni niveau : c'est ce qui permet de laisser chacun coter la sienne. Une voie vit le temps du mur : dès que l'ouvreur reprend la photo d'une section, les voies qui s'y appuyaient cessent de s'afficher, sans être supprimées (« Mes voies » les conserve).</td></tr>
     <tr><td class="label">Signalement de bloc</td><td>Depuis la fiche d'un bloc : prise défaillante, morphologie, trop difficile/simple, commentaire libre — transmis à l'équipe d'ouvreurs.</td></tr>
     <tr><td class="label">Mes informations</td><td>Coordonnées, date de naissance, genre, niveau déclaré (ne s'applique que si aucun badge de couleur n'est actif — sinon le niveau affiché suit les badges), bascule d'apparition dans le classement, et bascule d'apparition dans les premiers ascensionnistes des blocs difficiles.</td></tr>
   </table>
@@ -260,6 +261,7 @@
   </div>
   <table class="feature-table">
     <tr><td class="label">Blocs quotidiens</td><td>Création et gestion par mur : couleur, photo annotée (prises de départ/sortie), marquage « ouistiti » (bloc enfant, possible sur n'importe quelle couleur), attribution à l'ouvreur qui l'a réellement ouvert (menu déroulant, distinct de qui l'a saisi ; modifiable à tout moment, visible des grimpeurs), anecdote libre (intention de mouvement, nom du bloc, avertissement — 300 caractères max, visible des grimpeurs si renseignée).</td></tr>
+    <tr><td class="label">Murs et photos de référence</td><td>Chaque mur est en mode <b>normal</b> (blocs numérotés) ou <b>pan</b> (voies tracées par les grimpeurs, voir page 03). Un mur se découpe en sections — <i>gauche</i>, <i>centre</i>, <i>droit</i> — portant chacune <b>une</b> photo de référence, à reprendre à chaque remise à zéro : c'est elle qui fait vivre ou mourir les voies qui s'y appuient. Passer un mur en pan propose de désactiver ses blocs actifs, en annonçant leur nombre.</td></tr>
     <tr><td class="label">Blocs de compétition</td><td>Création de blocs à cotation cachée pour une compétition officielle donnée. « Terminer la compétition » révèle la cotation cachée comme couleur publique. En mode « Blocs validés », la valeur en points de chaque bloc se règle ici (voir page 06). C'est aussi ici que se règle le <b>multiplicateur ×1/×2</b> d'un bloc, à la ligne ou en masse sur une sélection de lignes (voir page 06). L'attribution à l'ouvreur reste masquée aux grimpeurs tant que l'épreuve dure.</td></tr>
     <tr><td class="label">Signalements &amp; statistiques</td><td>File des signalements clients (compteur d'urgences dès l'accueil), fréquentation par bloc, classement de compétition par catégorie et genre.</td></tr>
     <tr><td class="label">Compétitions régulières</td><td>Une compétition peut réutiliser des blocs quotidiens existants (niveau restreint) au lieu de blocs à cotation cachée — même barème de points. Un bloc réutilisé affiche sa couleur chez le grimpeur (il la lit déjà sur le mur) ; un bloc créé pour l'épreuve n'affiche rien.</td></tr>
@@ -277,12 +279,22 @@
     <tr><td class="label">Exercices</td><td>Catalogue d'exercices réutilisables d'une séance à l'autre, hors escalade sur bloc.</td></tr>
     <tr><td class="label">Validation d'une compétition</td><td>Depuis le 6 novembre 2026, les blocs y sont rangés <b>par mur</b>, dans l'ordre du circuit de la salle, un seul mur déplié à la fois, avec un compteur « réussis / total » par mur. Deux réglages : masquer les blocs déjà réussis, et trier par couleur — ce dernier n'apparaît que si <b>tous</b> les blocs de l'épreuve ont une couleur publique, sans quoi la place d'un bloc « Mystère » dans la liste triée révélerait sa cotation.</td></tr>
     <tr><td class="label">Mini-compétitions</td><td>Construites à partir de blocs quotidiens existants, rattachées à une séance. <b>Même barème que partout ailleurs</b> depuis le 6 novembre 2026. Ce qui reste figé, c'est la <b>couleur</b> du bloc au moment de la validation : une recotation après coup ne change donc pas le classement d'une séance passée.</td></tr>
+  </table>
+  <footer class="pagefoot">
+    <span>Topo Blocabrac — édition papier</span>
+    <span>02-03 · Ouvreur, Moniteur</span>
+  </footer>
+</section>
+
+<!-- PAGE 5b : 03 MONITEUR (SUITE) -->
+<section class="page">
+  <table class="feature-table">
     <tr><td class="label">Statistiques</td><td>Classement des mini-compétitions calculé à la volée, suivi des résultats du groupe.</td></tr>
     <tr><td class="label">Relevé (7 nov. 2026)</td><td>Sous le classement : <b>élèves en lignes, blocs en colonnes</b>. Un classement dit qui a gagné, ce relevé dit <b>qui a buté sur quoi</b> — un élève qui n'a rien validé y figure, ligne vide. ⚠️ Il nomme les échecs : à garder pour soi.</td></tr>
   </table>
   <footer class="pagefoot">
     <span>Topo Blocabrac — édition papier</span>
-    <span>02-03 · Ouvreur, Moniteur</span>
+    <span>03 · Moniteur</span>
   </footer>
 </section>
 
@@ -592,6 +604,10 @@
   <div class="warn"><b>Le rôle Client ne se retire jamais</b><p>Tout compte le garde en permanence, staff compris — ce n'est pas une anomalie.</p></div>
   <div class="warn"><b>Accès compétitions ≠ rôle</b><p>S'active/se désactive par personne, indépendamment de son ou ses rôles.</p></div>
 
+  <div class="warn-group-title">Voies des grimpeurs (pan)</div>
+  <div class="warn"><b>Reprendre la photo d'une section retire toutes ses voies d'un coup</b><p>C'est voulu — une voie n'a plus de sens quand les prises ont changé — mais c'est immédiat et sans avertissement pour ceux qui l'avaient tracée. Reprendre la photo au moment où on change réellement les prises, jamais pour corriger un cadrage. Les voies ne sont pas supprimées : leurs auteurs les retrouvent dans « Mes voies ».</p></div>
+  <div class="warn"><b>Une voie ne rapporte aucun point, et c'est à dire avant</b><p>Ni classement, ni badge, ni niveau : c'est la contrepartie de laisser chacun coter la sienne. Un grimpeur qui s'attendait à être crédité le prendra pour une panne.</p></div>
+  <div class="warn"><b>« Réservée aux cours » n'est pas une protection</b><p>Ce réglage retire la voie de la liste publique, rien de plus : elle reste lisible par n'importe quel compte connecté. Ne pas s'en servir pour cacher quoi que ce soit.</p></div>
   <div class="warn-group-title">Technique &amp; mises à jour</div>
   <div class="warn"><b>Un écran figé peut afficher une version périmée</b><p>Le numéro de version dans la barre de navigation (à côté du logo, en haut de chaque page) permet de vérifier en cas de doute. Depuis V2.57, un bandeau propose de recharger dès qu'une nouvelle version est déployée ; l'écran live TV en est volontairement dépourvu (repère de version dans le coin).</p></div>
   <div class="warn"><b>Suppression d'un ancien bloc = définitive</b><p>Photos hébergées à l'extérieur, sans archive de secours systématique — à traiter comme irréversible.</p></div>

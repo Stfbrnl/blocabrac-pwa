@@ -42,7 +42,7 @@ export default function OuvreurScreen(): JSX.Element {
 
         <Box sx={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(3, 1fr)',
+          gridTemplateColumns: 'repeat(2, 1fr)',
           gap: 2,
           '@media (max-width: 900px)': { gridTemplateColumns: '1fr' }
         }}>
@@ -72,6 +72,18 @@ export default function OuvreurScreen(): JSX.Element {
             sx={{ p: 3 }}
           >
             Signalements et Statistiques
+          </Button>
+          {/* ✅ 2026-12-09-CN-plan-voies-clients-et-spray-wall.md §3 : les photos de référence
+              des sections sont LA condition d'existence des voies de grimpeurs, et elles se
+              reprennent à chaque remise à zéro du mur. */}
+          <Button
+            fullWidth
+            variant="contained"
+            size="large"
+            onClick={() => navigate('/ouvreur/murs')}
+            sx={{ p: 3 }}
+          >
+            Murs et photos de référence
           </Button>
         </Box>
       </Paper>

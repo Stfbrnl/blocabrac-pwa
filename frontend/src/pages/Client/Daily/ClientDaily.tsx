@@ -30,6 +30,12 @@ import {
 import { useTheme } from '@mui/material/styles';
 import { walls as wallList, colorGrades, mysteryColorHexKey, mysteryColorHex, logoPath, storageKeyPrefix, firstAscentColors, climbingMethods, MAX_METHODS_PER_VOTE, wallCategories } from '../../../config/gymConfig';
 import { getBoulderImageUrl } from '../../../services/imageStorage';
+import { useNavigate } from 'react-router-dom';
+// ✅ docs/plans/2026-12-09-CN-plan-voies-clients-et-spray-wall.md §0/§6 : un mur en mode
+// « spray » n'affiche PLUS de blocs d'ouvreur — il n'y en a plus au mur. Une seule lecture
+// ajoutée pour les dix murs (app_config/murs), et l'écran renvoie vers les voies de grimpeurs
+// plutôt que d'ouvrir une liste vide, qui ressemblerait à un bug.
+import { normaliserConfigMurs, modeDuMur, CONFIG_MURS_VIDE, type MursConfig } from '../../../utils/wallModes';
 import CasinoIcon from '@mui/icons-material/Casino';
 import ExploreIcon from '@mui/icons-material/Explore';
 import ReplayIcon from '@mui/icons-material/Replay';
@@ -133,6 +139,9 @@ const ClientDaily: React.FC = () => {
   const [boulders, setBoulders] = useState<Boulder[]>([]);
   const [usersById, setUsersById] = useState<Record<string, UserInfo>>({});
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
+  // ✅ Mode de chaque mur (spray / normal) : UNE lecture pour toute la salle, au montage.
+  const [murModes, setMurModes] = useState<MursConfig>(CONFIG_MURS_VIDE);
+  const navigate = useNavigate();
   const [selectedBoulder, setSelectedBoulder] = useState<Boulder | null>(null);
   const [ratings, setRatings] = useState<Record<string, number>>({});
   const [comments, setComments] = useState<Record<string, string>>({});
@@ -496,7 +505,26 @@ const ClientDaily: React.FC = () => {
            boulder.difficulty_level === 'mystère';
   };
 
+  useEffect(() => {
+    const lireModes = async (): Promise<void> => {
+      try {
+        const snap = await getDoc(doc(db, 'app_config', 'murs'));
+        setMurModes(normaliserConfigMurs(snap.exists() ? snap.data() : null));
+      } catch (error: unknown) {
+        // ⚠️ Un échec ici laisse TOUS les murs en mode normal (le défaut) : l'écran continue
+        // de fonctionner exactement comme avant le chantier, ce qui est le bon repli.
+        console.error('Lecture du mode des murs impossible :', error);
+      }
+    };
+    lireModes();
+  }, []);
+
   const handleOpenWall = (wall: string) => {
+    // ✅ Mode spray : pas de liste de blocs à ouvrir, on va aux voies de grimpeurs.
+    if (modeDuMur(murModes, wall) === 'spray') {
+      navigate(`/client/voies?mur=${encodeURIComponent(wall)}`);
+      return;
+    }
     setSelectedWall(wall);
     setOpenWallDialog(true);
   };
@@ -1287,7 +1315,11 @@ const ClientDaily: React.FC = () => {
                   >
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
                       <Typography>{wall}</Typography>
-                      <Chip label={boulderCount} color="primary" />
+                      {/* ✅ En mode spray, le compte de blocs d'ouvreur ne veut rien dire : le
+                          mur ne porte que des voies de grimpeurs. */}
+                      {modeDuMur(murModes, wall) === 'spray'
+                        ? <Chip label="Voies des grimpeurs" color="secondary" size="small" />
+                        : <Chip label={boulderCount} color="primary" />}
                     </Box>
                   </Button>
                 </Grid>

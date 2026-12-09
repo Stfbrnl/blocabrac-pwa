@@ -18,6 +18,12 @@ export interface UploadedBoulderImage {
 }
 
 export async function uploadBoulderImage(file: File): Promise<UploadedBoulderImage> {
+  return uploadImage(file, 'blocabrac/boulders');
+}
+
+// Corps commun des deux envois : le dossier de destination est le seul paramètre qui change,
+// et le reste (plafond de taille, preset, gestion d'erreur) ne doit exister qu'une fois.
+async function uploadImage(file: File, folder: string): Promise<UploadedBoulderImage> {
   if (!file.type.startsWith('image/')) {
     throw new Error("Le fichier sélectionné n'est pas une image.");
   }
@@ -28,7 +34,7 @@ export async function uploadBoulderImage(file: File): Promise<UploadedBoulderIma
   const formData = new FormData();
   formData.append('file', file);
   formData.append('upload_preset', UPLOAD_PRESET);
-  formData.append('folder', 'blocabrac/boulders');
+  formData.append('folder', folder);
 
   let response: Response;
   try {
@@ -68,11 +74,26 @@ export async function deleteUnconfirmedUpload(deleteToken: string | undefined): 
   }
 }
 
-export type BoulderImageVariant = 'thumb' | 'full';
+// ✅ docs/plans/2026-12-09-CN-plan-voies-clients-et-spray-wall.md §2 bis : photo de RÉFÉRENCE
+// d'une section de mur, re-prise à chaque remise à zéro. Dossier distinct de celui des blocs :
+// ce ne sont pas les mêmes objets, et `cleanup-orphan-boulder-images.js` ne balaie que
+// `blocabrac/boulders` — une photo de section rangée avec les blocs y serait vue comme une
+// image orpheline (aucun `boulders` ne la référence) et finirait supprimée, emportant d'un
+// coup toutes les voies clients qu'elle ancre.
+export async function uploadSectionPhoto(file: File): Promise<UploadedBoulderImage> {
+  return uploadImage(file, 'blocabrac/sections');
+}
+
+export type BoulderImageVariant = 'thumb' | 'full' | 'marking';
 
 const VARIANT_TRANSFORMS: Record<BoulderImageVariant, string> = {
   thumb: 'f_auto,q_auto,w_400',
-  full: 'f_auto,q_auto,w_1000'
+  full: 'f_auto,q_auto,w_1000',
+  // ✅ §2 bis « stocker haut, servir dérivé » : l'écran de MARQUAGE est le seul endroit où
+  // désigner la bonne prise parmi une centaine demande toute la résolution. Les listes
+  // continuent de recevoir `thumb` — sans cette séparation, treize blocs de mur à pleine
+  // résolution dans une liste, c'est plusieurs mégaoctets sur le wifi de la salle.
+  marking: 'f_auto,q_auto,w_1600'
 };
 
 export function getBoulderImageUrl(publicId: string, variant: BoulderImageVariant): string {
