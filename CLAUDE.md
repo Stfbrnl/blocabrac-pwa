@@ -126,6 +126,7 @@ Toutes les voies vivent dans une seule collection `boulders`, discriminée par `
 - ⚠️ **Tout affichage d'image de bloc doit implémenter LES DEUX branches** : `image_public_id ? getBoulderImageUrl(...) : image_base64`. Un écran qui n'en teste qu'une affiche des images cassées pour l'autre sorte de bloc. `image_base64` n'est plus jamais écrit, mais reste lu.
 - Les points d'annotation sont **cuits dans l'image** au moment de l'enregistrement (`canvas.toDataURL()`) ; le champ `annotations` n'est relu qu'à la ré-édition du même bloc, jamais pour superposer un calque à l'affichage. C'est pourquoi l'envoi à Cloudinary a lieu à la soumission, pas à la sélection du fichier.
 - `scripts/cleanup-orphan-boulder-images.js` (mensuel, CI) : simulation par défaut, `--delete` pour agir, jamais une ressource de moins de 7 jours, et un garde-fou sur la chute du nombre de références. Il interroge `boulders` **sans aucun filtre** — un bloc désactivé garde son image pour les stats historiques.
+  - 🔴 **Et il REFUSE le préfixe `blocabrac/sections/`** (`scripts/lib/prefixes-proteges.cjs`), où vivent les photos de référence qui ancrent les voies des grimpeurs : aucun document `boulders` ne les référence, donc un balayage les verrait comme orphelines et rendrait **définitivement illisibles toutes les voies qu'elles portent**. Arrêt en code non nul, avant tout calcul d'orpheline et toute écriture, **et sans dérogation** — voir la règle de méthode « un garde qui protège un chemin irréversible doit refuser explicitement ». ⚠️ **Tout nouveau dossier Cloudinary dont les ressources sont référencées ailleurs que dans `boulders` doit être ajouté à `PREFIXES_PROTEGES`** : c'est ce critère, pas le nom du dossier.
 - ⚠️ Ses fichiers d'état (`cleanup-state/`) sont **conscients de l'émulateur** : ils dérivent de `FIRESTORE_EMULATOR_HOST` et écrivent des `*.emulator.json` gitignorés quand il est posé.
 
 ### `competition_results` — written live, then locked
@@ -242,6 +243,48 @@ pédagogique : élèves en lignes, blocs en colonnes, qui a buté sur quoi.
   filtre par mini-compétition est **côté client**, pour ne pas exiger un index composite.
   Quand aucune séance du moniteur n'utilise la mini-compétition, l'écran **dit pourquoi** —
   un écran muet ferait croire à un bug.
+
+### Voies tracées par les grimpeurs (`client_routes`), V2.84
+
+📖 **Récit complet : [`docs/handoffs/2026-12-09-CC-voies-clients-et-spray-wall.md`](docs/handoffs/2026-12-09-CC-voies-clients-et-spray-wall.md) et le plan qu'il applique.**
+
+Un grimpeur trace sa propre ligne sur la **photo de référence d'une section de mur**. Quatrième
+système à part, sans rapport avec les blocs, les compétitions ni les mini-compétitions.
+
+- 🔴 **AUCUNE VOIE CLIENT NE RAPPORTE DE POINTS, jamais** : ni classement du jour, ni saison, ni
+  badge, ni niveau. C'est ce qui permet de laisser chacun **coter la sienne** — sans cette
+  clause, un grimpeur s'octroierait des points illimités et infalsifiables. Clause d'**absence**,
+  donc gardée par `frontend/test/contrats/voiesClients.test.ts` (qui lit les sources) **et** par
+  un pas d'e2e qui relit `classement_profiles` avant et après une vraie validation.
+- 🔴 **L'unité est la SECTION, pas le mur** (`gauche`/`centre`/`droit`, vocabulaire **clos**). Une
+  voie stocke des coordonnées **relatives** plus l'**identifiant de la photo de sa section au
+  moment du tracé** : c'est ce lien qui la fait vivre ou mourir. « Elle disparaît à la remise à
+  zéro » ne demande donc **aucune** tâche de nettoyage, aucune date, aucun compteur de
+  génération. `photoCouranteDeSection` est le point unique.
+  - ⚠️ **Deux quantificateurs différents sur la même liste** : le **premier** pan dit à quel mur
+    la voie appartient, mais `estVoieVivante` exige que **chaque** pan référencé porte encore la
+    photo courante de **sa** section. Une implémentation qui ne contrôlerait que la section
+    propriétaire passe tous les tests mono-section.
+  - ⚠️ **Une voie périmée n'est JAMAIS supprimée** : elle quitte l'affichage et reste dans
+    « Mes voies », étiquetée. Même invariant que les blocs.
+- 🔴 **Collection à part, et ce n'est pas un choix** : `boulders/update` est **au plafond** du
+  moteur de règles. Ne jamais tenter de ranger une voie dans `boulders`.
+- **Une ascension par grimpeur** (`client_route_ascents/{uid}_{routeId}`), écrite par lui-même :
+  **aucun compteur partagé** sur la voie, qui ferait écrire chacun dans un document qu'il ne
+  possède pas (motif `classement_profiles`).
+- ⚠️ **`course_only` est une convention d'AFFICHAGE, pas une protection** : tout reste lisible par
+  tout compte authentifié. Dit ainsi pour ne pas refaire l'erreur de `classementOptIn`.
+- ⚠️ **Une voie peut être un EXERCICE de séance, jamais un bloc de MINI-COMPÉTITION** : celle-ci
+  compte des points depuis une `boulderColor` figée, qu'une voie n'a pas — elle y vaudrait **zéro
+  en silence**. Garantie structurelle (deux collections), épinglée.
+- ⚠️ **Le vocabulaire des cotations de `firestore.rules` (`colorVocabulary()`) est recopié à la
+  main depuis `gymConfig.colorGrades`** — à garder synchronisé, comme `methodVocabulary()`. Un
+  test compare les deux listes. Une cotation hors des huit couleurs est **refusée**, jamais
+  normalisée ; `mystere` n'en fait pas partie.
+- ⚠️ **Les trois champs libres (nom, note de mouvement, note d'ascension) sont le premier texte
+  MULTI-AUTEUR de l'application** : rendus comme du **texte**, plafonds dans le formulaire **et**
+  dans les règles. La note d'un grimpeur n'est **pas** modérable (elle vit sur son document) — la
+  corriger demanderait une écriture croisée, c'est un arbitrage, pas un oubli.
 
 ### Mini-compétitions (moniteur) — a third, unrelated system
 
@@ -635,6 +678,8 @@ Le barème récompense le petit nombre d'essais parce qu'il signale la difficult
 
 - **Le câblage canonique d'un champ composé à la main est `InputLabel id` + `Select labelId` + `Select label`** — trois propriétés, et **jamais un quatrième `htmlFor`**. Un `Select` rend un `div role="combobox"` plus un `<input>` `aria-hidden` ; le `id` atterrit **sur le div**, qui n'est pas un élément étiquetable. Un `for` qui le vise ne désigne aucun champ. Un combobox se nomme par `aria-labelledby`, que `labelId` pose déjà correctement. `TextField` est exempt : MUI y génère les deux et les fait pointer sur le vrai champ.
 - ⚠️ **Dans une boucle de rendu, dériver l'identifiant de la DONNÉE, jamais le figer** : un littéral figé produit N identifiants en double, et `aria-labelledby` résout alors sur le premier pour toutes les lignes — un défaut échangé contre un autre, **invisible pour les deux avertissements de Chrome**.
+- 🔴 **MAIS DÉRIVER NE SUFFIT PAS : `aria-labelledby` EST UNE LISTE SÉPARÉE PAR DES ESPACES.** Un identifiant qui contient un espace y est lu comme **deux** identifiants, dont aucun n'existe — le champ n'a plus aucun nom accessible. `id={`ajout-${wall}`}` respectait la règle ci-dessus à la lettre et a produit **sept** champs anonymes, les murs de cette salle s'appelant « Dévers 40° », « Réta Adultes » (09/12/2026). ⚠️ **Le code était juste à la lecture** : l'expression ne contient aucune erreur, et `id` et `labelId` sont bien la même. Seul `assertNoOrphanLabels` l'a vu. **Point unique : `utils/domIds.ts`'s `identifiantDepuis(prefixe, brut)`**, et tout identifiant dérivé d'un nom de mur, de couleur ou de section passe par lui.
+  - 🔴 **Et sa normalisation est INJECTIVE, exprès** : tout caractère hors `[a-z0-9]` devient son point de code, rien n'est jeté. Un `slugify` ordinaire ferait collisionner « Dévers 40° » et « Dévers 40 » — **un seul nom accessible pour deux champs**, et le filet resterait **vert**. Les deux risques sont symétriques : corriger l'un en créant l'autre ne se voit pas.
 - **Deux écarts sont acceptés et documentés** (l'heuristique de Chrome ne sait pas lire `aria-labelledby` ; le `textarea` fantôme de `TextareaAutosize` n'est atteignable par aucune propriété), même doctrine que les exceptions connues de l'audit : un avertissement permanent apprend à ignorer les avertissements.
 - 🔴 **« Zéro avertissement Chrome » n'est donc JAMAIS un critère de sortie valable ici** : il est inatteignable sur les deux types. Le critère est le filet ci-dessous.
 - **Le filet est `frontend/test/assertNoOrphanLabels.mjs`**, appelé depuis un e2e sur chaque écran visité : il lit le DOM **rendu**, où le balisage de MUI existe réellement, et vérifie trois choses — tout libellé résout vers un champ étiquetable ou est référencé par un `aria-labelledby` ; tout champ a un `id` ou un `name` ; aucun identifiant n'est en double. ⚠️ **`aria-hidden` n'est exclu que de la deuxième**, jamais de la première ni de la troisième : l'exclure partout ferait rougir le filet *à cause d'un correctif juste*. Les trois ont été vues rouges avant d'être vertes.
@@ -736,6 +781,8 @@ V2.40 aligned the MUI theme with the gym's actual public website instead of MUI'
 - ⚠️ **Cas particulier qui se présente souvent : un rechargement de page remet l'état d'un composant à sa valeur initiale. Une assertion sur une REMISE À ZÉRO placée après un `reload()` ne peut donc jamais rougir** — le rechargement produit lui-même ce qu'elle croit vérifier. Constaté le 18/10/2026 : la vérification que l'interrupteur « Je publie quand même » est remis à zéro vivait après un rechargement, et supprimer la remise à zéro du code laissait le pas **vert**. Déplacée dans un pas qui ferme et rouvre la fenêtre **sans rechargement**, elle rougit. La forme générale : **se demander ce qui, dans le décor, produirait l'effet attendu à la place du code.**
 - ⚠️ **Et la règle ne s'arrête pas au seed : elle vaut pour tout ce que l'assertion REGARDE.** Un pas qui lit un écran qui tourne, pagine ou se rafraîchit doit **désigner** ce qu'il lit, jamais prendre ce qui passe. **Technique mécanique qui remplace cette vigilance : avant d'affirmer quelque chose sur un ensemble, affirmer sa TAILLE.** Une ligne par assertion, et la question de jugement devient une vérification automatique. À appliquer à tout sujet sélectionné dynamiquement.
 - ⚠️ **Un repli rend aveugle au défaut qu'il compense : la défense en profondeur et l'observabilité sont en tension.** Quand on ajoute un repli, on ajoute ou on vérifie **dans le même geste** l'assertion sur ce dont on se replie — ce qui est **ÉCRIT**, pas ce qui est **AFFICHÉ**. Sinon on vient de désarmer silencieusement un test existant.
+- 🔴 **UN GARDE QUI PROTÈGE UN CHEMIN IRRÉVERSIBLE DOIT REFUSER EXPLICITEMENT, JAMAIS SE CONTENTER DE NE PAS REGARDER.** *Ne pas regarder est une propriété de la CONFIGURATION ; refuser est une propriété du CODE.* Les photos de section vivaient hors du périmètre du nettoyage d'images par la seule vertu d'un préfixe non listé — une ligne `url.searchParams.set('prefix', …)`, un script de reprise ou un changement de convention les détruisait, et avec elles **toutes les voies qu'elles ancrent**. `scripts/lib/prefixes-proteges.cjs` les **refuse** désormais, avant tout calcul et toute écriture, **sans dérogation** : contrairement au garde anti-chute (`--force`), une photo de section parmi les candidates des blocs n'a **aucune** cause légitime. ⚠️ Et le corollaire d'un autre acquis : **un garde ne doit rien laisser derrière lui** — placé après `writeState`, celui-ci refuserait en laissant un état qui ferait croire au run suivant à une exécution saine. Son RANG est donc épinglé (`frontend/test/contrats/prefixesProteges.test.ts`) et exercé sur le **vrai** script (`scripts/test-garde-prefixes-proteges.cjs`, base et réseau remplacés, **toute écriture de fichier interdite** — sans quoi le harnais lui-même écrirait l'état du cron mensuel).
+- ⚠️ **Quand une valeur de donnée devient un identifiant, une clé, un nom de fichier ou un fragment d'URL : quel caractère ce format RÉSERVE-t-il, et la donnée peut-elle le contenir ?** Une consigne juste (« dérive l'identifiant de la donnée ») produit un défaut dès que le format d'arrivée réserve un caractère que la donnée porte — l'espace d'`aria-labelledby` et les noms de murs de cette salle. Et la réponse n'est jamais « normaliser » mais **« normaliser INJECTIVEMENT, ou refuser »** : une normalisation qui *jette* de l'information répare le symptôme visible et en crée un invisible. ⚠️ **Deuxième occurrence dans deux domaines étrangers** — `scripts/lib/couleur-canonique.cjs` avait tranché identiquement le 07/11/2026 (« retirer les accents ou couper un `e` final trancherait aussi les cas qu'il ne faut pas trancher ») : ce n'est plus une observation, c'est une règle.
 - ⚠️ **Tout script dont la raison d'être est un effet de bord doit ANNONCER son effet** (« 3 collections vidées, 47 documents supprimés »). Un succès silencieux est indiscernable d'un no-op : `node test/emulator-reset.mjs` sur un module qui ne fait qu'exporter **sort en 0 sans rien faire**, et trois exécutions se sont empilées en silence le 18/10. Même famille que la commande qui réussit sans que l'effet ait lieu. Effet secondaire utile : un script qui annonce son effet se relit, et on voit tout de suite celui qui n'annonce rien.
 - ⚠️ **Les trois endroits où un test peut être INCAPABLE d'échouer, et aucun ne se voit en lisant le test.** Formulés pour dire **où regarder**, pas quoi espérer :
   - **l'entrée** — *quels défauts ce jeu de données est-il physiquement incapable d'exprimer ?* (un seul élément n'exprime ni multiplicité, ni ordre, ni collision) ;

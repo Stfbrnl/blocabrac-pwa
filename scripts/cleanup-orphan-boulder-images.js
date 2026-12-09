@@ -31,6 +31,11 @@
 //     explicitement (pas de passage silencieux) et établit l'état de référence pour la
 //     prochaine exécution.
 //   - journalise chaque suppression (public_id, date, taille) dans un fichier conservé
+//   - 🔴 REFUSE de poursuivre si une ressource candidate porte un préfixe PROTÉGÉ
+//     (`blocabrac/sections/`, les photos de référence qui ancrent les voies des grimpeurs) :
+//     arrêt en code non nul, avant tout calcul d'orpheline et toute écriture, et SANS
+//     dérogation — voir scripts/lib/prefixes-proteges.cjs. *Ne pas regarder un dossier est
+//     une propriété de la configuration ; refuser est une propriété du code.*
 //
 // Piège spécifique à ce projet : certains blocs sont désactivés logiquement
 // (is_active: false) mais leur image reste référencée pour l'historique des stats
@@ -41,6 +46,10 @@ const fs = require('fs');
 const path = require('path');
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
+// 🔴 Le garde des préfixes protégés : REFUSER, et pas seulement ne pas regarder. Voir
+// scripts/lib/prefixes-proteges.cjs pour la raison, et son pendant testé dans
+// frontend/test/contrats/prefixesProteges.test.ts.
+const { ressourcesProtegees, messageDeRefus } = require('./lib/prefixes-proteges.cjs');
 
 // ✅ Ce script vit dans scripts/ (suivi par git, contrairement à firestore-migration/
 // qui est entièrement ignoré) pour que la GitHub Action puisse le checkout — sinon
@@ -295,6 +304,18 @@ async function main() {
   console.log('Lecture des ressources Cloudinary (dossier blocabrac/boulders)...');
   const cloudinaryResources = await fetchAllCloudinaryResources(apiKey, apiSecret);
   console.log(`${cloudinaryResources.length} ressource(s) trouvée(s) sur Cloudinary.`);
+
+  // 🔴 GARDE DES PRÉFIXES PROTÉGÉS (docs/plans/2026-12-09-CN-plan-correctifs-voies-clients.md
+  // §2). Placé ICI, juste après la lecture et AVANT le calcul des orphelines : donc avant la
+  // suppression, avant `appendLog`, et avant `writeState`. ⚠️ **Un garde qui échoue ne doit
+  // rien laisser derrière lui** — la leçon du 07/11/2026 sur le filet des pieds de page, qui
+  // criait juste après avoir écrit l'artefact fautif. Placé plus bas, celui-ci refuserait
+  // après avoir déjà supprimé, ou laisserait un `state.json` qui ferait croire à un run sain.
+  const proteges = ressourcesProtegees(cloudinaryResources);
+  if (proteges.length > 0) {
+    console.error(messageDeRefus(proteges));
+    process.exit(1);
+  }
 
   const now = Date.now();
   const orphans = cloudinaryResources.filter((resource) => {
