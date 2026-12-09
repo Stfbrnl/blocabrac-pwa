@@ -31,11 +31,17 @@ import { useTheme } from '@mui/material/styles';
 import { walls as wallList, colorGrades, mysteryColorHexKey, mysteryColorHex, logoPath, storageKeyPrefix, firstAscentColors, climbingMethods, MAX_METHODS_PER_VOTE, wallCategories } from '../../../config/gymConfig';
 import { getBoulderImageUrl } from '../../../services/imageStorage';
 import { useNavigate } from 'react-router-dom';
-// ✅ docs/plans/2026-12-09-CN-plan-voies-clients-et-spray-wall.md §0/§6 : un mur en mode
-// « spray » n'affiche PLUS de blocs d'ouvreur — il n'y en a plus au mur. Une seule lecture
-// ajoutée pour les dix murs (app_config/murs), et l'écran renvoie vers les voies de grimpeurs
-// plutôt que d'ouvrir une liste vide, qui ressemblerait à un bug.
-import { normaliserConfigMurs, modeDuMur, CONFIG_MURS_VIDE, type MursConfig } from '../../../utils/wallModes';
+// ✅ docs/plans/2026-12-09-CN-plan-voies-activables-par-mur.md §2 : la PRÉSENTATION d'un mur
+// est DÉRIVÉE, jamais stockée — voies ouvertes **et** plus aucun bloc actif renvoie vers les
+// voies des grimpeurs, plutôt que d'ouvrir une liste vide qui ressemblerait à un bug. Des
+// voies ouvertes sur un mur qui porte encore des blocs n'en cachent AUCUN : la liste s'ouvre
+// normalement et les voies sont offertes à côté. Une seule lecture ajoutée pour toute la
+// salle (app_config/murs) ; le nombre de blocs actifs, lui, est DÉJÀ en mémoire — la requête
+// de cet écran est déjà bornée aux blocs quotidiens actifs, donc la dérivation ne coûte rien.
+import {
+  normaliserConfigMurs, presentationDuMur, voiesOuvertesSurLeMur,
+  CONFIG_MURS_VIDE, type MursConfig,
+} from '../../../utils/wallModes';
 import CasinoIcon from '@mui/icons-material/Casino';
 import ExploreIcon from '@mui/icons-material/Explore';
 import ReplayIcon from '@mui/icons-material/Replay';
@@ -139,7 +145,8 @@ const ClientDaily: React.FC = () => {
   const [boulders, setBoulders] = useState<Boulder[]>([]);
   const [usersById, setUsersById] = useState<Record<string, UserInfo>>({});
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
-  // ✅ Mode de chaque mur (spray / normal) : UNE lecture pour toute la salle, au montage.
+  // ✅ Voies ouvertes ou non, et sections, pour chaque mur : UNE lecture pour toute la salle,
+  // au montage. ⚠️ Ce document ne dit PAS si un mur a des blocs — ça, on le compte.
   const [murModes, setMurModes] = useState<MursConfig>(CONFIG_MURS_VIDE);
   const navigate = useNavigate();
   const [selectedBoulder, setSelectedBoulder] = useState<Boulder | null>(null);
@@ -520,8 +527,11 @@ const ClientDaily: React.FC = () => {
   }, []);
 
   const handleOpenWall = (wall: string) => {
-    // ✅ Mode spray : pas de liste de blocs à ouvrir, on va aux voies de grimpeurs.
-    if (modeDuMur(murModes, wall) === 'spray') {
+    // ✅ La présentation est DÉRIVÉE, jamais stockée : on ne renvoie vers les voies que si le
+    // mur n'a plus AUCUN bloc actif. Un mur à voies ouvertes qui porte encore des blocs ouvre
+    // sa liste de blocs normalement — on ne cache jamais un bloc vivant (le cas Güllich), et
+    // un mur re-garni de blocs reprend sa liste tout seul, sans toucher à sa configuration.
+    if (presentationDuMur(murModes, wall, getBouldersByWall(wall).length) === 'voies') {
       navigate(`/client/voies?mur=${encodeURIComponent(wall)}`);
       return;
     }
@@ -1315,9 +1325,11 @@ const ClientDaily: React.FC = () => {
                   >
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
                       <Typography>{wall}</Typography>
-                      {/* ✅ En mode spray, le compte de blocs d'ouvreur ne veut rien dire : le
-                          mur ne porte que des voies de grimpeurs. */}
-                      {modeDuMur(murModes, wall) === 'spray'
+                      {/* ✅ Un mur sans aucun bloc actif dont les voies sont ouvertes ne porte
+                          que des voies : le compte de blocs ne voudrait rien dire. Un mur qui a
+                          les deux annonce ses blocs — le compte reste l'information utile — et
+                          l'écran des voies reste accessible depuis sa liste. */}
+                      {presentationDuMur(murModes, wall, boulderCount) === 'voies'
                         ? <Chip label="Voies des grimpeurs" color="secondary" size="small" />
                         : <Chip label={boulderCount} color="primary" />}
                     </Box>
@@ -1352,6 +1364,19 @@ const ClientDaily: React.FC = () => {
       >
         <DialogTitle>Blocs sur le mur : {selectedWall}</DialogTitle>
         <DialogContent>
+          {/* ✅ Les voies des grimpeurs sont offertes À CÔTÉ des blocs, jamais à leur place : un
+              mur peut porter les deux (le Güllich et ses vingt-deux blocs). C'est la raison même
+              pour laquelle la capacité et la présentation sont deux choses distinctes. */}
+          {selectedWall && voiesOuvertesSurLeMur(murModes, selectedWall) && (
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={() => navigate(`/client/voies?mur=${encodeURIComponent(selectedWall)}`)}
+              sx={{ mb: 2 }}
+            >
+              Voir les voies tracées par les grimpeurs
+            </Button>
+          )}
           {selectedWall && getBouldersByWall(selectedWall).length === 0 ? (
             <Typography>Aucun bloc disponible sur ce mur.</Typography>
           ) : (

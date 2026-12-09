@@ -57,7 +57,7 @@ function config(photos: Partial<Record<string, string>> = {}): MursConfig {
         ],
       },
       'Dévers 40°': {
-        mode: 'spray',
+        voies_ouvertes: true,
         sections: [{ position: 'centre', photo_public_id: photos['Dévers 40°|centre'] ?? 'spray-1' }],
       },
     },
@@ -132,7 +132,7 @@ describe('clientRoutes — la péremption par la photo', () => {
 
   it("tient pour morte une voie dont la section n'a plus de photo du tout", () => {
     const sansPhoto = normaliserConfigMurs({
-      walls: { 'Dévers 40°': { mode: 'spray', sections: [{ position: 'centre', photo_public_id: null }] } },
+      walls: { 'Dévers 40°': { voies_ouvertes: true, sections: [{ position: 'centre', photo_public_id: null }] } },
     });
     expect(estVoieVivante(voieSpray(), sansPhoto)).toBe(false);
   });

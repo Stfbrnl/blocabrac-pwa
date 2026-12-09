@@ -12,6 +12,22 @@ export interface ChangelogEntry {
 // à chaque nouvelle fonctionnalité visible côté client — l'historique complet vit dans
 // les commits git.
 export const changelog: ChangelogEntry[] = [
+  // ⚠️ Cette entrée décrit UNIQUEMENT la 2.85. Ce qu'un grimpeur CONSTATE : des voies
+  // peuvent désormais s'ouvrir sur un mur sans que ses blocs disparaissent. Le reste du
+  // chantier (capacité stockée, présentation dérivée) est un moyen, pas une nouveauté
+  // visible — et surtout, pour la quasi-totalité des grimpeurs, RIEN NE CHANGE : six murs
+  // sur sept gardent exactement le comportement d'avant. On n'annonce donc pas un
+  // bouleversement là où il n'y en a pas.
+  {
+    version: '2.85',
+    date: '2026-12-09',
+    title: 'Des voies ET des blocs sur le même mur',
+    items: [
+      'Un mur peut maintenant accueillir les voies des grimpeurs tout en gardant ses blocs : vous voyez alors ses blocs comme avant, avec un bouton vers ses voies juste à côté.',
+      "Un mur ne montre ses voies à la place de ses blocs que lorsqu'il n'en porte plus aucun — et dès qu'un bloc y est remis, sa liste de blocs revient d'elle-même.",
+      'Les murs sans voies ouvertes ne changent pas du tout.',
+    ],
+  },
   // ⚠️ Cette entrée décrit UNIQUEMENT la 2.84 (voir l'en-tête du fichier). Les trois points
   // sont ce qu'un grimpeur CONSTATE : il peut tracer sa ligne sur le mur de pan, elle
   // disparaît quand le mur est repris, et elle ne rapporte aucun point. 🔴 Ce dernier point

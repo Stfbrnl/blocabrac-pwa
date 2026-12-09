@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  construirePatchModeMur,
+  construirePatchVoiesOuvertes,
   construirePatchSections,
   appliquerPhotoSection,
   ajouterSection,
@@ -20,7 +20,8 @@ describe('wallSectionWrites — 🔴 un patch ne touche QUE la configuration des
     // 🔴 La clause du §8 rendue exécutable : si un patch de remise à zéro portait une clé
     // vers les voies, l'ancre photo ne serait pas l'ancre.
     const patchs = [
-      construirePatchModeMur('Dévers 40°', 'spray'),
+      construirePatchVoiesOuvertes('Dévers 40°', true),
+      construirePatchVoiesOuvertes('Dévers 40°', false),
       construirePatchSections('Réta Adultes', sectionsReta()),
       construirePatchSections('Réta Adultes', appliquerPhotoSection(sectionsReta(), 'gauche', 'reta-g-2', 'now')),
     ];
@@ -35,13 +36,34 @@ describe('wallSectionWrites — 🔴 un patch ne touche QUE la configuration des
   });
 
   it("ne décrit jamais la carte entière des murs — un autre mur ne peut pas être écrasé", () => {
-    const patch = construirePatchModeMur('Dalle', 'spray');
-    expect(patch.walls['Dalle']).toEqual({ mode: 'spray' });
+    const patch = construirePatchVoiesOuvertes('Dalle', true);
+    expect(patch.walls['Dalle']).toEqual({ voies_ouvertes: true });
     expect(patch.walls['Dévers 40°']).toBeUndefined();
-    // Et un patch de mode ne touche pas les sections, un patch de sections ne touche pas le
-    // mode : les deux se posent par `merge: true` sans se défaire l'un l'autre.
+    // Un patch de capacité ne touche pas les sections, un patch de sections ne touche pas la
+    // capacité : les deux se posent par `merge: true` sans se défaire l'un l'autre.
     expect('sections' in patch.walls['Dalle']).toBe(false);
-    expect('mode' in construirePatchSections('Dalle', []).walls['Dalle']).toBe(false);
+    expect('voies_ouvertes' in construirePatchSections('Dalle', []).walls['Dalle']).toBe(false);
+  });
+
+  it("🔴 n'écrit JAMAIS l'absence de blocs, ni rien qui ressemble à un mode stocké", () => {
+    // Clause d'ABSENCE, et c'est tout le chantier : la présentation se dérive du nombre de
+    // blocs actifs. Un champ stocké qui la décrirait pourrait être posé à tort puis oublié —
+    // c'est exactement ce que l'ancien `mode: 'spray'` faisait.
+    for (const patch of [
+      construirePatchVoiesOuvertes('Dalle', true),
+      construirePatchVoiesOuvertes('Dalle', false),
+      construirePatchSections('Dalle', sectionsReta()),
+    ]) {
+      const serialise = JSON.stringify(patch);
+      for (const interdit of ['mode', 'spray', 'presentation', 'is_active', 'boulders', 'blocs']) {
+        expect(serialise, interdit).not.toContain(interdit);
+      }
+    }
+    // ⚠️ Et le patch de capacité ne porte QUE cette clé : deux clés voudraient dire que la
+    // seconde décision a été recollée à la première.
+    expect(Object.keys(construirePatchVoiesOuvertes('Dalle', true).walls['Dalle'])).toEqual([
+      'voies_ouvertes',
+    ]);
   });
 });
 

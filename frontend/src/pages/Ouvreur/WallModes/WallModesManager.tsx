@@ -31,11 +31,12 @@ import { uploadSectionPhoto, getBoulderImageUrl } from '../../../services/imageS
 import { resizeAndCompressImage, dataUrlToFile } from '../../../utils/imageResize';
 import { decouperEnLots } from '../../../utils/firestoreBatchChunks';
 import {
-  normaliserConfigMurs, modeDuMur, sectionsDuMur, positionsDisponibles, libelleSection,
-  type MursConfig, type SectionPosition, type WallMode, CONFIG_MURS_VIDE,
+  normaliserConfigMurs, voiesOuvertesSurLeMur, presentationDuMur, sectionsDuMur,
+  positionsDisponibles, libelleSection,
+  type MursConfig, type SectionPosition, CONFIG_MURS_VIDE,
 } from '../../../utils/wallModes';
 import {
-  construirePatchModeMur, construirePatchSections, appliquerPhotoSection,
+  construirePatchVoiesOuvertes, construirePatchSections, appliquerPhotoSection,
   ajouterSection, retirerSection,
 } from '../../../utils/wallSectionWrites';
 // ⚠️ Un identifiant dérivé d'un nom de mur ne peut PAS contenir d'espace : `aria-labelledby`
@@ -48,8 +49,39 @@ const CONFIG_DOC = 'murs';
 
 interface BasculeEnAttente {
   wall: string;
-  mode: WallMode;
   blocsActifs: string[];
+}
+
+// ⚠️ AU NIVEAU MODULE, pas dans un `useCallback` : la règle ESLint
+// `react-hooks/set-state-in-effect` suit la référence d'un `useCallback`, et un `setState`
+// placé dedans est compté comme synchrone dans l'effet qui l'appelle. Le `setState` vit donc
+// chez l'appelant, dans le `.then` — et cette fonction redevient une simple lecture.
+//
+// ⚠️ UNE requête pour toute la salle, la même que celle de l'écran des grimpeurs (blocs
+// quotidiens actifs) — pas une requête par mur, qui en ferait sept.
+// ⚠️ Et un échec rend `null`, jamais un objet vide : l'écran dit alors « compte indisponible »
+// plutôt que d'afficher un zéro. Un zéro inventé annoncerait « ce mur présentera ses voies »,
+// qui est précisément la conclusion rassurante et fausse.
+async function lireComptesParMur(): Promise<Record<string, number> | null> {
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'boulders'),
+        where('type', '==', 'daily'),
+        where('is_active', '==', true)
+      )
+    );
+    const comptes: Record<string, number> = {};
+    snap.forEach((d) => {
+      const mur = d.data().wall;
+      if (typeof mur !== 'string') return;
+      comptes[mur] = (comptes[mur] ?? 0) + 1;
+    });
+    return comptes;
+  } catch (error: unknown) {
+    console.error('Comptage des blocs par mur impossible :', error);
+    return null;
+  }
 }
 
 export default function WallModesManager(): JSX.Element {
@@ -61,6 +93,12 @@ export default function WallModesManager(): JSX.Element {
   const [enCours, setEnCours] = useState<string | null>(null);
   const [bascule, setBascule] = useState<BasculeEnAttente | null>(null);
   const [positionAAjouter, setPositionAAjouter] = useState<Record<string, SectionPosition | ''>>({});
+  // ✅ Nombre de blocs quotidiens ACTIFS par mur. Sans lui cet écran serait muet sur son propre
+  // effet : la présentation étant dérivée, « ouvrir les voies » ne montre les voies que sur un
+  // mur sans blocs, et l'ouvreur doit le voir AVANT de cliquer.
+  // ⚠️ Affichage seulement. La DÉCISION de désactiver relit la base au moment du geste
+  // (`proposerDesactivation`) : un compte affiché peut être en retard, un compte relu non.
+  const [blocsParMur, setBlocsParMur] = useState<Record<string, number> | null>(null);
 
   // ⚠️ `onSnapshot` ici, contrairement au reste de l'application (cache-first) : ce document
   // est UNIQUE, minuscule, et sa bascule doit se voir en direct sur l'écran des grimpeurs
@@ -81,6 +119,16 @@ export default function WallModesManager(): JSX.Element {
     return () => unsubscribe();
   }, []);
 
+  useEffect(() => {
+    let vivant = true;
+    lireComptesParMur().then((comptes) => {
+      if (vivant) setBlocsParMur(comptes);
+    });
+    return () => {
+      vivant = false;
+    };
+  }, []);
+
   const ecrire = useCallback(async (patch: object, confirmation: string): Promise<void> => {
     // ⚠️ `merge: true` : le patch ne décrit QUE le mur touché. Un `setDoc` complet reconstruit
     // depuis l'état React écraserait le travail d'un autre ouvreur sur un autre mur.
@@ -88,36 +136,56 @@ export default function WallModesManager(): JSX.Element {
     setMessage(confirmation);
   }, []);
 
-  const changerMode = async (wall: string, mode: WallMode): Promise<void> => {
+  // 🔴 CE GESTE N'ÉCRIT QUE LA CAPACITÉ, et ne propose plus rien d'autre.
+  //
+  // Il proposait de désactiver les blocs du mur dans la foulée, parce que « passer en spray »
+  // voulait dire les deux à la fois. C'était la confusion que ce chantier défait : ouvrir les
+  // voies sur le Güllich ne doit RIEN faire à ses vingt-deux blocs. La désactivation est
+  // devenue une seconde décision, avec son propre bouton (`proposerDesactivation`).
+  const changerVoiesOuvertes = async (wall: string, ouvertes: boolean): Promise<void> => {
     setErreur(null);
     setMessage(null);
     setEnCours(wall);
     try {
       await ecrire(
-        construirePatchModeMur(wall, mode),
-        mode === 'spray'
-          ? `${wall} est passé en mode spray : les grimpeurs n'y voient plus que leurs propres voies.`
-          : `${wall} est repassé en mode normal.`
+        construirePatchVoiesOuvertes(wall, ouvertes),
+        ouvertes
+          ? `Les grimpeurs peuvent désormais tracer leurs voies sur ${wall}. Ses blocs ne sont pas touchés.`
+          : `Les voies de grimpeurs sont fermées sur ${wall}. Les voies déjà tracées ne sont pas supprimées.`
       );
-      // ⚠️ MOTIF EXACT DE LA CLÔTURE COUPLÉE DU 07/11 : relire la base, ANNONCER LE COMPTE,
-      // offrir sans forcer. Le mode est DÉJÀ écrit quand la fenêtre s'ouvre — « Plus tard » ne
-      // perd donc rien, et la désactivation reste un oui explicite.
-      if (mode === 'spray') {
-        const snap = await getDocs(
-          query(
-            collection(db, 'boulders'),
-            where('wall', '==', wall),
-            where('type', '==', 'daily'),
-            where('is_active', '==', true)
-          )
-        );
-        if (!snap.empty) {
-          setBascule({ wall, mode, blocsActifs: snap.docs.map((d) => d.id) });
-        }
-      }
     } catch (error: unknown) {
-      console.error('Changement de mode impossible :', error);
-      setErreur("Le mode du mur n'a pas pu être enregistré.");
+      console.error('Ouverture des voies impossible :', error);
+      setErreur("L'ouverture des voies n'a pas pu être enregistrée.");
+    } finally {
+      setEnCours(null);
+    }
+  };
+
+  // ⚠️ MOTIF EXACT DE LA CLÔTURE COUPLÉE DU 07/11, conservé : relire la BASE, ANNONCER LE
+  // COMPTE, offrir sans forcer — jamais déduire le compte de l'état de l'écran, qui peut être
+  // en retard. Et un geste sans effet le DIT, au lieu de n'ouvrir aucune fenêtre : un succès
+  // silencieux est indiscernable d'un no-op.
+  const proposerDesactivation = async (wall: string): Promise<void> => {
+    setErreur(null);
+    setMessage(null);
+    setEnCours(wall);
+    try {
+      const snap = await getDocs(
+        query(
+          collection(db, 'boulders'),
+          where('wall', '==', wall),
+          where('type', '==', 'daily'),
+          where('is_active', '==', true)
+        )
+      );
+      if (snap.empty) {
+        setMessage(`${wall} ne porte déjà aucun bloc actif : il n'y a rien à désactiver.`);
+        return;
+      }
+      setBascule({ wall, blocsActifs: snap.docs.map((d) => d.id) });
+    } catch (error: unknown) {
+      console.error('Lecture des blocs du mur impossible :', error);
+      setErreur("Les blocs de ce mur n'ont pas pu être relus. Rien n'a été modifié.");
     } finally {
       setEnCours(null);
     }
@@ -142,6 +210,9 @@ export default function WallModesManager(): JSX.Element {
         `${ids.length} bloc(s) désactivé(s) sur ${bascule.wall}. Ils ne sont pas supprimés : les validations passées et les statistiques les gardent.`
       );
       setBascule(null);
+      // ⚠️ La présentation du mur vient de changer : relire le compte, sinon l'écran continue
+      // d'annoncer un état qui n'existe plus.
+      setBlocsParMur(await lireComptesParMur());
     } catch (error: unknown) {
       console.error('Désactivation des blocs impossible :', error);
       // ⚠️ Le découpage échange « rien n'est écrit » contre « peut-être une partie » : le
@@ -279,28 +350,60 @@ export default function WallModesManager(): JSX.Element {
           {/* ⚠️ L'ordre est celui de `gymConfig.walls` — le circuit physique réel de la salle,
               jamais l'alphabet : on ouvre les sections en marchant dans la salle. */}
           {listeMurs.map((wall) => {
-            const mode = modeDuMur(config, wall);
+            const ouvertes = voiesOuvertesSurLeMur(config, wall);
             const sections = sectionsDuMur(config, wall);
             const libres = positionsDisponibles(config, wall);
+            const nbBlocs = blocsParMur?.[wall] ?? null;
+            // ⚠️ La présentation n'est annoncée que si le compte est CONNU : sans lui on ne
+            // peut pas la dériver, et l'inventer serait la pire des réponses.
+            const presentation =
+              nbBlocs === null ? null : presentationDuMur(config, wall, nbBlocs);
             return (
               <Paper key={wall} variant="outlined" sx={{ p: 2 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                   <Typography variant="h6">{wall}</Typography>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
                     <Chip
                       size="small"
-                      color={mode === 'spray' ? 'secondary' : 'default'}
-                      label={mode === 'spray' ? 'Mode spray' : 'Mode normal'}
+                      color={ouvertes ? 'secondary' : 'default'}
+                      label={ouvertes ? 'Voies ouvertes' : 'Voies fermées'}
                     />
+                    {nbBlocs !== null && (
+                      <Chip size="small" variant="outlined" label={`${nbBlocs} bloc(s) actif(s)`} />
+                    )}
                     <Button
                       size="small"
                       disabled={enCours === wall}
-                      onClick={() => changerMode(wall, mode === 'spray' ? 'normal' : 'spray')}
+                      onClick={() => changerVoiesOuvertes(wall, !ouvertes)}
                     >
-                      {mode === 'spray' ? 'Repasser en normal' : 'Passer en spray'}
+                      {ouvertes ? 'Fermer les voies' : 'Ouvrir les voies'}
+                    </Button>
+                    {/* 🔴 LA SECONDE DÉCISION, séparée : désactiver les blocs d'un mur n'est plus
+                        une conséquence de l'ouverture des voies. Deux boutons, deux décisions. */}
+                    <Button
+                      size="small"
+                      color="error"
+                      disabled={enCours === wall}
+                      onClick={() => proposerDesactivation(wall)}
+                    >
+                      Désactiver ses blocs
                     </Button>
                   </Box>
                 </Box>
+
+                {/* ✅ Ce que les grimpeurs verront, DÉRIVÉ et annoncé : c'est l'information qui
+                    rend les deux décisions compréhensibles. Un mur à voies ouvertes qui porte
+                    encore des blocs montre ses blocs — il ne devient un « pan » que quand il
+                    n'en a plus aucun, et sans qu'on retouche sa configuration. */}
+                {presentation !== null && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    {presentation === 'voies'
+                      ? `Les grimpeurs voient les voies tracées sur ${wall} : il ne porte plus aucun bloc.`
+                      : ouvertes
+                        ? `Les grimpeurs voient les ${nbBlocs} bloc(s) de ${wall}, avec ses voies offertes à côté.`
+                        : `Les grimpeurs voient les blocs de ${wall}, comme avant.`}
+                  </Typography>
+                )}
 
                 <Divider sx={{ my: 1.5 }} />
 
@@ -426,9 +529,8 @@ export default function WallModesManager(): JSX.Element {
           <DialogContentText component="div">
             <Typography sx={{ mb: 2 }}>
               {bascule?.blocsActifs.length} bloc(s) d&apos;ouvreur sont encore actifs sur{' '}
-              {bascule?.wall}. En mode spray, les grimpeurs n&apos;y voient que leurs propres
-              voies : ces blocs resteraient affichés ailleurs dans l&apos;application sans être
-              au mur.
+              {bascule?.wall}. À désactiver quand ils ne sont plus au mur : sinon ils resteraient
+              affichés aux grimpeurs sans exister physiquement.
             </Typography>
             <Typography sx={{ mb: 2 }}>
               Les désactiver ne les supprime pas — les validations passées, les classements et
@@ -436,8 +538,8 @@ export default function WallModesManager(): JSX.Element {
               veille, comme pour n&apos;importe quel bloc retiré.
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Le mode spray est déjà enregistré : « Plus tard » ne perd rien, vous pourrez
-              désactiver les blocs en repassant par cet écran.
+              Ce geste ne touche QUE les blocs : l&apos;ouverture des voies sur ce mur n&apos;en
+              dépend pas et reste telle quelle. « Plus tard » ne perd rien.
             </Typography>
           </DialogContentText>
         </DialogContent>

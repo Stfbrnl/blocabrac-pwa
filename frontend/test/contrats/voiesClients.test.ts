@@ -294,3 +294,90 @@ describe('⑦ une seule implémentation du redimensionnement d’image', () => {
     }
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// ⑧ 🔴 LA PRÉSENTATION D'UN MUR SE DÉRIVE, ELLE NE SE STOCKE PAS
+// docs/plans/2026-12-09-CN-plan-voies-activables-par-mur.md §2.
+//
+// Deux clauses d'ABSENCE, qu'aucun test d'exécution ne peut attraper : on ne peut pas exécuter
+// « personne n'a stocké de mode » ni « aucun écran n'a recomposé la décision ». Le filet lit
+// donc les SOURCES, comme le contrat de `registered_count` et celui du multiplicateur.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+const MODULE_MURS = 'src/utils/wallModes.ts';
+const MODULE_PATCHS = 'src/utils/wallSectionWrites.ts';
+const ECRAN_BLOCS = 'src/pages/Client/Daily/ClientDaily.tsx';
+
+describe('⑧ la présentation est dérivée, et sa décision est unique', () => {
+  it("aucun module de configuration ne stocke de mode ni d'absence de blocs", () => {
+    // Le champ stocké est la CAPACITÉ seule. Un `mode`, un `presentation`, un `est_pan` ou un
+    // compte de blocs recopié dans `app_config/murs` rouvrirait le défaut : un réglage posé à
+    // tort puis oublié, qui cache des blocs vivants.
+    for (const fichier of [MODULE_MURS, MODULE_PATCHS]) {
+      const code = codeSeul(fichier);
+      for (const interdit of ["mode:", "'spray'", '"spray"', 'est_pan', 'sans_blocs', 'presentation:']) {
+        expect(code, `${fichier} / ${interdit}`).not.toContain(interdit);
+      }
+      // ⚠️ Et la capacité, elle, doit bien y être : une clause d'absence satisfaite par un
+      // fichier vide ne garantit rien.
+      expect(code, fichier).toContain('voies_ouvertes');
+    }
+  });
+
+  it('🔴 la décision « blocs ou voies » ne se prend QUE dans presentationDuMur', () => {
+    // ⚠️ VÉRIFIER QUE LE DANGER EXISTE : le module doit réellement contenir la décision,
+    // sinon les deux assertions suivantes gardent le vide.
+    const module = codeSeul(MODULE_MURS);
+    expect(module).toContain('export function presentationDuMur');
+    expect(module).toMatch(/nbBlocsActifs > 0 \? 'blocs' : 'voies'/);
+
+    // Aucun écran ne recompose la condition lui-même : la recomposer serait créer un second
+    // endroit où elle peut diverger — le motif `role`/`roles[]`, `buildCompetitionParticipant`
+    // et le gabarit du diplôme, trois fois le même échec dans ce dépôt.
+    for (const ecran of [ECRAN_BLOCS, ECRAN_VOIES, ECRAN_MURS]) {
+      const code = codeSeul(ecran);
+      expect(code, `${ecran} : condition recomposée`).not.toMatch(/length === 0 &&[^\n]*voiesOuvertes/i);
+      expect(code, `${ecran} : condition recomposée`).not.toMatch(/voiesOuvertesSurLeMur\([^)]*\)\s*&&[^\n]*=== 0/);
+    }
+
+    // ⚠️ Et l'écran des blocs du jour, qui est celui qui redirige, passe bien par la fonction.
+    expect(codeSeul(ECRAN_BLOCS)).toContain('presentationDuMur(murModes, wall');
+  });
+
+  it("l'écran des voies n'affirme rien sur les blocs d'un mur, qu'il ne charge pas", () => {
+    // ⚠️ Une affirmation qu'un écran n'a pas les moyens de vérifier se retire. Cet écran ne
+    // lit jamais `boulders` : il ne peut donc pas dire « ce mur ne porte pas de blocs ».
+    const code = codeSeul(ECRAN_VOIES);
+    expect(code).not.toContain("collection(db, 'boulders')");
+    // ⚠️ `codeSeul` et non la source brute : le texte JSX est du code (il survit), un
+    // commentaire non. Mesurée sur la source brute, cette clause rougissait à cause du
+    // commentaire qui EXPLIQUE la phrase retirée — un filet qui confond l'affirmation et son
+    // explication est rouge à perpétuité, donc ignoré.
+    expect(code).not.toContain('pas de blocs');
+    expect(code).not.toContain('mode spray');
+  });
+
+  it("ouvrir les voies et désactiver les blocs sont DEUX gestes, dans deux fonctions", () => {
+    // 🔴 Le couplage était le défaut : « passer en spray » désactivait dans la foulée. Les
+    // deux fonctions doivent exister séparément, et celle qui écrit la capacité ne doit porter
+    // AUCUNE écriture de bloc.
+    const code = codeSeul(ECRAN_MURS);
+    expect(code).toContain('const changerVoiesOuvertes');
+    expect(code).toContain('const proposerDesactivation');
+    expect(code).not.toContain('const changerMode');
+
+    // Le corps de `changerVoiesOuvertes` s'arrête à sa propre écriture : on en extrait le
+    // texte jusqu'à la fonction suivante, et on y vérifie qu'aucun bloc n'est touché.
+    const depart = code.indexOf('const changerVoiesOuvertes');
+    const fin = code.indexOf('const proposerDesactivation');
+    expect(depart).toBeGreaterThan(0);
+    expect(fin).toBeGreaterThan(depart);
+    const corps = code.slice(depart, fin);
+    for (const interdit of ['boulders', 'is_active', 'writeBatch', 'setBascule']) {
+      expect(corps, `changerVoiesOuvertes / ${interdit}`).not.toContain(interdit);
+    }
+    // ⚠️ Et le geste de désactivation RELIT la base — jamais un compte déduit de l'écran.
+    const corpsDesactivation = code.slice(fin, fin + 1400);
+    expect(corpsDesactivation).toContain("where('is_active', '==', true)");
+    expect(corpsDesactivation).toContain('setBascule');
+  });
+});

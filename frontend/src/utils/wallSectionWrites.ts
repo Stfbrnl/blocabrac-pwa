@@ -14,10 +14,10 @@
 // ⚠️ Toutes les écritures sont faites pour un `setDoc(..., { merge: true })` : le patch ne
 // décrit QUE le mur touché, jamais la carte entière. Un `setDoc` sans merge, ou un patch
 // reconstruit depuis l'état React, écraserait le travail d'un autre ouvreur sur un autre mur.
-import { SECTION_POSITIONS, type SectionConfig, type SectionPosition, type WallMode } from './wallModes';
+import { SECTION_POSITIONS, type SectionConfig, type SectionPosition } from './wallModes';
 
 export interface PatchMurs {
-  walls: Record<string, Partial<{ mode: WallMode; sections: SectionConfig[] }>>;
+  walls: Record<string, Partial<{ voies_ouvertes: boolean; sections: SectionConfig[] }>>;
 }
 
 function trier(sections: readonly SectionConfig[]): SectionConfig[] {
@@ -26,8 +26,11 @@ function trier(sections: readonly SectionConfig[]): SectionConfig[] {
   );
 }
 
-export function construirePatchModeMur(wall: string, mode: WallMode): PatchMurs {
-  return { walls: { [wall]: { mode } } };
+// ⚠️ On n’écrit QUE la capacité : l’absence de blocs ne se stocke pas, elle se dérive
+// (`presentationDuMur`). Et ce patch ne touche PLUS aux blocs : désactiver les blocs d’un mur
+// est devenu une seconde décision, avec son propre bouton et son propre compte.
+export function construirePatchVoiesOuvertes(wall: string, ouvertes: boolean): PatchMurs {
+  return { walls: { [wall]: { voies_ouvertes: ouvertes } } };
 }
 
 // ⚠️ `sections` est un TABLEAU : un `merge: true` remplace un tableau en entier (il ne

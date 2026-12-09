@@ -1504,7 +1504,7 @@ describe('client_route_ascents : une ascension par grimpeur, écrite par lui-mê
 
 describe('app_config/murs : qui écrit le mode des murs', () => {
   const OUVREUR_UID = 'ouvreur-murs';
-  const patch = { walls: { 'Dévers 40°': { mode: 'spray' } } };
+  const patch = { walls: { 'Dévers 40°': { voies_ouvertes: true } } };
 
   beforeEach(async () => {
     await testEnv.withSecurityRulesDisabled(async (context) => {

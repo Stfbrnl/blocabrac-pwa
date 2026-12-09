@@ -28,7 +28,7 @@ import { walls as listeMurs, colorGrades } from '../../../config/gymConfig';
 import { getBoulderImageUrl } from '../../../services/imageStorage';
 import ClientRouteCanvas from '../../../components/ClientRouteCanvas';
 import {
-  normaliserConfigMurs, mursEnModeSpray, modeDuMur, raisonTracageImpossible,
+  normaliserConfigMurs, mursAVoiesOuvertes, raisonTracageImpossible,
   libelleSection, type MursConfig, CONFIG_MURS_VIDE,
 } from '../../../utils/wallModes';
 import {
@@ -181,7 +181,7 @@ export default function ClientRoutes(): JSX.Element {
     };
   }, [murChoisi, user]);
 
-  const mursOuverts = useMemo(() => mursEnModeSpray(config, listeMurs), [config]);
+  const mursOuverts = useMemo(() => mursAVoiesOuvertes(config, listeMurs), [config]);
 
   const voiesAffichees = useMemo(
     () =>
@@ -314,8 +314,8 @@ export default function ClientRoutes(): JSX.Element {
           // ⚠️ §3 : un écran muet ferait croire à un bug. On dit POURQUOI.
           <Alert severity="warning">
             Aucun mur n&apos;est ouvert aux voies de grimpeurs pour le moment. Un ouvreur doit
-            d&apos;abord passer un mur en mode spray et y prendre la photo de référence de
-            chaque section.
+            d&apos;abord ouvrir les voies sur un mur et y prendre la photo de référence de chaque
+            section.
           </Alert>
         ) : (
           <>
@@ -379,12 +379,13 @@ export default function ClientRoutes(): JSX.Element {
               </Alert>
             )}
 
-            {modeDuMur(config, murChoisi) === 'spray' && (
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                Ce mur est en mode spray : il ne porte que des voies de grimpeurs, pas de blocs
-                d&apos;ouvreur.
-              </Typography>
-            )}
+            {/* ⚠️ Il y avait ici « ce mur ne porte que des voies de grimpeurs, pas de blocs
+                d'ouvreur ». Cette phrase est devenue INDÉMONTRABLE depuis cet écran : les voies
+                ouvertes ne disent plus rien des blocs, et cet écran ne charge pas les blocs — il
+                l'affirmerait donc sans le savoir, et à tort sur un mur qui porte les deux. Une
+                affirmation qu'un écran n'a pas les moyens de vérifier se retire, elle ne se
+                reformule pas ; le mur et ses blocs sont annoncés là où ils sont comptés, sur
+                l'écran des blocs du jour. */}
 
             {chargementVoies ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', my: 3 }}>

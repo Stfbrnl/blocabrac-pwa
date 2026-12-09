@@ -140,12 +140,17 @@ async function main() {
 
   // ⚠️ Affirmer la TAILLE avant le contenu : sans cela, « le mur normal n'est pas proposé »
   // serait vrai aussi d'une liste vide, donc d'un écran cassé.
-  await step('seuls les murs en mode spray sont proposés, et ils le sont tous', async () => {
+  await step('seuls les murs à voies ouvertes sont proposés, et ils le sont TOUS', async () => {
     const boutons = page.locator('button', { hasText: SEED.murPan });
     assert((await boutons.count()) >= 1, `Le mur « ${SEED.murPan} » doit être proposé.`);
     const texte = await page.locator('body').innerText();
     assert(texte.includes(SEED.murTrois), `Le mur « ${SEED.murTrois} » doit être proposé.`);
-    assert(!texte.includes(SEED.murNormal), `Le mur « ${SEED.murNormal} », resté normal, ne doit PAS être proposé.`);
+    // 🔴 LA CLAUSE DU CHANTIER : un mur qui porte encore des blocs actifs est proposé au
+    // traçage comme les autres. C'est le cas que l'ancien modèle rendait impossible.
+    assert(texte.includes(SEED.murMixte),
+      `Le mur « ${SEED.murMixte} » a ses voies ouvertes ET des blocs : il doit être proposé.`);
+    assert(!texte.includes(SEED.murNormal),
+      `Le mur « ${SEED.murNormal} », voies fermées, ne doit PAS être proposé.`);
   });
 
   await step('le mur de pan montre la voie vivante et cache la voie périmée', async () => {
@@ -316,6 +321,65 @@ async function main() {
     assert(encore.data().is_active !== false, 'Périmer n’est pas retirer : is_active ne doit pas avoir changé.');
   });
 
+  // ═══════════════════════════════════════════════════════════════════════════════════════
+  // 🔴 LES TROIS CAS DU §4 SUR L'ÉCRAN DES BLOCS DU JOUR, où la présentation se décide.
+  //
+  // Un mode STOCKÉ et une présentation DÉRIVÉE donnent le même résultat sur le 40° et sur la
+  // Dalle. Le mur mixte est le seul qui les sépare : avec un mode stocké, il renverrait vers
+  // les voies en cachant ses deux blocs vivants.
+  // ═══════════════════════════════════════════════════════════════════════════════════════
+  await step('🔴 un mur à voies ouvertes QUI PORTE DES BLOCS ouvre ses blocs, voies offertes à côté', async () => {
+    await page.goto(`${BASE_URL}/client/daily`);
+    // ⚠️ Nommer la TAILLE avant d'affirmer sur l'ensemble : si le mur n'était pas là, un
+    // `first()` sur une liste vide échouerait sur un timeout illisible.
+    const bouton = page.getByRole('button', { name: new RegExp(SEED.murMixte) });
+    await bouton.first().waitFor({ timeout: 15000 });
+    assert((await bouton.count()) >= 1, `Le mur « ${SEED.murMixte} » doit figurer sur l'écran des blocs.`);
+    await bouton.first().click();
+
+    // ① Il ouvre bien la LISTE DES BLOCS, et non l'écran des voies.
+    await page.getByText(`Blocs sur le mur : ${SEED.murMixte}`).waitFor({ timeout: 10000 });
+    assert(new URL(page.url()).pathname.includes('/client/daily'),
+      `Le mur mixte ne doit PAS rediriger vers les voies : ${page.url()}`);
+
+    // ② Ses deux blocs sont visibles — c'est la donnée qu'un mode stocké aurait cachée.
+    const corps = await page.locator('body').innerText();
+    assert(!/Aucun bloc disponible sur ce mur/.test(corps),
+      `Les blocs du mur mixte doivent être affichés, lu : ${corps.slice(0, 400)}`);
+
+    // ③ Et les voies sont offertes À CÔTÉ : l'autre moitié du cas Güllich.
+    const lien = page.getByRole('button', { name: /Voir les voies tracées par les grimpeurs/ });
+    assert((await lien.count()) === 1,
+      `Le mur mixte doit offrir ses voies à côté de ses blocs (trouvé ${await lien.count()} bouton).`);
+    await lien.first().click();
+    await page.waitForURL((url) => url.pathname === '/client/voies', { timeout: 10000 });
+    assert(new URL(page.url()).searchParams.get('mur') === SEED.murMixte,
+      `Le lien doit mener aux voies DE CE MUR : ${page.url()}`);
+  });
+
+  await step("un mur à voies ouvertes SANS aucun bloc renvoie bien aux voies", async () => {
+    await page.goto(`${BASE_URL}/client/daily`);
+    const bouton = page.getByRole('button', { name: new RegExp(SEED.murPan) });
+    await bouton.first().waitFor({ timeout: 15000 });
+    await bouton.first().click();
+    await page.waitForURL((url) => url.pathname === '/client/voies', { timeout: 10000 });
+    assert(new URL(page.url()).searchParams.get('mur') === SEED.murPan,
+      `Le mur sans bloc doit mener à SES voies : ${page.url()}`);
+  });
+
+  await step("⚠️ un mur à voies FERMÉES se comporte exactement comme avant (clause d'absence)", async () => {
+    // C'est l'état de six murs sur sept, et la garantie du « sans rien casser » : le mur
+    // normal porte un bloc actif, il doit ouvrir sa liste et n'offrir AUCUN lien vers les voies.
+    await page.goto(`${BASE_URL}/client/daily`);
+    const bouton = page.getByRole('button', { name: new RegExp(SEED.murNormal) });
+    await bouton.first().waitFor({ timeout: 15000 });
+    await bouton.first().click();
+    await page.getByText(`Blocs sur le mur : ${SEED.murNormal}`).waitFor({ timeout: 10000 });
+    const lien = page.getByRole('button', { name: /Voir les voies tracées par les grimpeurs/ });
+    assert((await lien.count()) === 0,
+      "Un mur à voies fermées ne doit offrir AUCUN lien vers les voies.");
+  });
+
   // ===== OUVREUR =====
   await step("l'ouvreur ouvre « Murs et photos de référence »", async () => {
     await page.goto(`${BASE_URL}/logout`).catch(() => {});
@@ -326,11 +390,11 @@ async function main() {
     await page2.getByRole('heading', { name: 'Murs et photos de référence' }).waitFor({ timeout: 15000 });
     await assertNoOrphanLabels(page2, '/ouvreur/murs');
     const texte = await page2.locator('body').innerText();
-    // ⚠️ L'écran doit annoncer son DÉNOMINATEUR **et sa PORTÉE** : « 3 sur 4 » ne veut rien
-    // dire sans « tous murs confondus » — 4 sections déclarées au total par le seed (1 au
-    // Dévers 40°, 3 au Réta Adultes), dont 3 photographiées.
-    assert(/3 section\(s\) photographiée\(s\) sur 4 déclarée\(s\), tous murs confondus/.test(texte),
-      `L'écran doit annoncer son dénominateur ET sa portée (3 sur 4, tous murs confondus), lu : ${texte.slice(0, 500)}`);
+    // ⚠️ L'écran doit annoncer son DÉNOMINATEUR **et sa PORTÉE** : « 4 sur 5 » ne veut rien
+    // dire sans « tous murs confondus » — 5 sections déclarées au total par le seed (1 au
+    // Dévers 40°, 1 au Güllich, 3 au Réta Adultes), dont 4 photographiées.
+    assert(/4 section\(s\) photographiée\(s\) sur 5 déclarée\(s\), tous murs confondus/.test(texte),
+      `L'écran doit annoncer son dénominateur ET sa portée (4 sur 5, tous murs confondus), lu : ${texte.slice(0, 500)}`);
     // Et il doit DIRE pourquoi la troisième section du Réta ne permet pas encore de tracer
     // (§3 : jamais un bouton inerte, toujours la raison).
     assert(/pas encore de photo/i.test(texte), 'La section sans photo doit être nommée comme telle.');

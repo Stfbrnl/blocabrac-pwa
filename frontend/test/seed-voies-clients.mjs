@@ -31,12 +31,18 @@ const OUVREUR_EMAIL = 'ouvreur.voies.test@blocabrac.test';
 const MUR_PAN = 'Dévers 40°';
 const MUR_TROIS = 'Réta Adultes';
 const MUR_NORMAL = 'Dalle';
+// 🔴 LE CAS QUI N'EXISTAIT PAS : voies ouvertes ET blocs actifs. Sans lui, ce jeu de données
+// est physiquement incapable d'exprimer le défaut que ce chantier corrige — il ne contiendrait
+// que des murs où capacité et présentation coïncident, c'est-à-dire exactement les cas où un
+// mode stocké et une présentation dérivée donnent le même résultat.
+const MUR_MIXTE = 'Güllich';
 
 const PHOTO_SPRAY = 'blocabrac/sections/spray-40-v1';
 const PHOTO_RETA_GAUCHE = 'blocabrac/sections/reta-gauche-v1';
 const PHOTO_RETA_CENTRE = 'blocabrac/sections/reta-centre-v1';
 const PHOTO_RETA_DROIT = 'blocabrac/sections/reta-droit-v1';
 const PHOTO_PERIMEE = 'blocabrac/sections/spray-40-v0';
+const PHOTO_MIXTE = 'blocabrac/sections/gullich-centre-v1';
 
 // 14 prises, dans l'ordre du tracé : c'est l'ORDRE qui est la donnée.
 const prises = () =>
@@ -67,19 +73,31 @@ async function main() {
   const autreUid = await creerCompte(AUTRE_EMAIL, ['client'], 'Tom');
   const ouvreurUid = await creerCompte(OUVREUR_EMAIL, ['ouvreur', 'client'], 'Ravi');
 
-  // ⚠️ UN SEUL document pour toute la salle (une lecture, pas huit). Le mode d'un mur absent
-  // du document vaut `normal` par défaut — c'est le cas de la Dalle, laissée hors du document
-  // exprès : le défaut doit être un état normal, pas une ligne à écrire.
+  // ⚠️ UN SEUL document pour toute la salle (une lecture, pas huit). Un mur absent du
+  // document a ses voies FERMÉES par défaut — c'est le cas de la Dalle, laissée hors du
+  // document exprès : le défaut doit être un état normal, pas une ligne à écrire.
+  //
+  // ⚠️ ET ON NE STOCKE QUE LA CAPACITÉ : aucun champ ne décrit l'absence de blocs, qui se
+  // dérive. Les trois murs décrits ici couvrent les trois situations réelles —
+  //   • Dévers 40°    : voies ouvertes, aucun bloc actif → présente les VOIES
+  //   • Güllich       : voies ouvertes, des blocs actifs  → présente ses BLOCS, voies à côté
+  //   • Dalle         : absente du document               → comme avant le chantier
   await db.collection('app_config').doc('murs').set({
     walls: {
       [MUR_PAN]: {
-        mode: 'spray',
+        voies_ouvertes: true,
         sections: [
           { position: 'centre', photo_public_id: PHOTO_SPRAY, photo_updated_at: '2026-12-08T10:00:00.000Z' },
         ],
       },
+      [MUR_MIXTE]: {
+        voies_ouvertes: true,
+        sections: [
+          { position: 'centre', photo_public_id: PHOTO_MIXTE, photo_updated_at: '2026-12-08T10:10:00.000Z' },
+        ],
+      },
       [MUR_TROIS]: {
-        mode: 'spray',
+        voies_ouvertes: true,
         sections: [
           { position: 'gauche', photo_public_id: PHOTO_RETA_GAUCHE, photo_updated_at: '2026-12-08T10:05:00.000Z' },
           { position: 'centre', photo_public_id: PHOTO_RETA_CENTRE, photo_updated_at: '2026-12-08T10:06:00.000Z' },
@@ -91,8 +109,8 @@ async function main() {
     },
   });
 
-  // Un bloc actif sur le mur de pan : « passer en pan » doit PROPOSER de le désactiver en
-  // annonçant leur nombre, jamais le faire tout seul.
+  // Un bloc actif sur un mur sans voies : « Désactiver ses blocs » doit PROPOSER en annonçant
+  // leur nombre, jamais le faire tout seul.
   const blocRef = await db.collection('boulders').add({
     type: 'daily',
     is_active: true,
@@ -101,6 +119,21 @@ async function main() {
     number: String(Math.floor(Math.random() * 9000) + 100),
     created_at: new Date().toISOString(),
   });
+
+  // 🔴 DEUX blocs actifs sur le mur MIXTE, dont les voies sont ouvertes. C'est le cas Güllich :
+  // l'écran du grimpeur doit montrer ces blocs — jamais les cacher derrière les voies — et
+  // proposer les voies à côté. Deux, et non un : un seul ne distinguerait pas « le compte est
+  // affiché » de « il y a quelque chose ».
+  for (const couleur of ['bleu', 'noir']) {
+    await db.collection('boulders').add({
+      type: 'daily',
+      is_active: true,
+      color: couleur,
+      wall: MUR_MIXTE,
+      number: String(Math.floor(Math.random() * 9000) + 100),
+      created_at: new Date().toISOString(),
+    });
+  }
 
   const voieVivante = await db.collection('client_routes').add({
     wall: MUR_PAN,
@@ -191,7 +224,7 @@ async function main() {
   console.log('SEED_OK', JSON.stringify({
     clientUid, autreUid, ouvreurUid,
     clientEmail: CLIENT_EMAIL, autreEmail: AUTRE_EMAIL, ouvreurEmail: OUVREUR_EMAIL,
-    murPan: MUR_PAN, murTrois: MUR_TROIS, murNormal: MUR_NORMAL,
+    murPan: MUR_PAN, murTrois: MUR_TROIS, murNormal: MUR_NORMAL, murMixte: MUR_MIXTE,
     photoSpray: PHOTO_SPRAY, photoRetaGauche: PHOTO_RETA_GAUCHE, photoRetaCentre: PHOTO_RETA_CENTRE,
     photoRetaDroit: PHOTO_RETA_DROIT,
     voieVivanteId: voieVivante.id, voieInterMursId: voieInterMurs.id, voiePerimeeId: voiePerimee.id,

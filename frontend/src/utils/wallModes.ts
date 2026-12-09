@@ -28,10 +28,32 @@ export const SECTION_POSITIONS = ['gauche', 'centre', 'droit'] as const;
 
 export type SectionPosition = typeof SECTION_POSITIONS[number];
 
-export type WallMode = 'normal' | 'spray';
+// 🔴 ON STOCKE UNE CAPACITÉ, PAS UNE PRÉSENTATION
+// (docs/plans/2026-12-09-CN-plan-voies-activables-par-mur.md §2).
+//
+// Il y avait ici un énuméré `mode: 'normal' | 'spray'`, et c'était une confusion entre deux
+// choses indépendantes :
+//   • « les voies clients sont ouvertes sur ce mur » — une CAPACITÉ, décidée par l'ouvreur ;
+//   • « ce mur n'a plus de blocs »                   — une CONSÉQUENCE, pas une décision.
+// Les lier interdisait le cas le plus courant : le Güllich, qui pourrait accueillir des voies
+// **en gardant ses vingt-deux blocs ouverts**.
+//
+// ⚠️ Donc on ne stocke QUE la capacité, et la présentation se DÉRIVE du nombre de blocs
+// actifs (`presentationDuMur`). *Une condition dérivée de la donnée ne peut pas mentir, un
+// réglage peut être posé à tort* — la règle déjà retenue pour le tri par couleur de l'écran de
+// compétition. Elle ferme ici un défaut latent : un mur laissé en « spray » puis re-garni de
+// blocs aurait continué à renvoyer vers les voies, **en cachant des blocs vivants** — la
+// classe des blocs fantômes de la grotte, le 5 novembre 2026.
+//
+// ✔️ Et le vocabulaire « pan » n'est pas perdu, il devient une COMBINAISON : voies ouvertes
+// **et** aucun bloc actif (`estUnPan`). Une notion de moins à stocker, aucune à oublier.
 
-// ⚠️ Le défaut est 'normal' : un mur absent du document se comporte comme avant le chantier.
-export const WALL_MODE_DEFAUT: WallMode = 'normal';
+// ⚠️ Le défaut est `false` : un mur absent du document se comporte exactement comme avant le
+// chantier — c'est l'état de six murs sur sept, et la garantie du « sans rien casser ».
+export const VOIES_OUVERTES_DEFAUT = false;
+
+/** Ce qu'un écran de grimpeur montre pour un mur : ses blocs, ou les voies des grimpeurs. */
+export type PresentationDuMur = 'blocs' | 'voies';
 
 export interface SectionConfig {
   position: SectionPosition;
@@ -45,7 +67,9 @@ export interface SectionConfig {
 }
 
 export interface WallConfig {
-  mode: WallMode;
+  // La capacité, et elle seule. ⚠️ Ne JAMAIS ajouter ici un champ qui décrirait l'absence de
+  // blocs : elle se dérive, et un champ stocké peut être posé à tort puis oublié.
+  voies_ouvertes: boolean;
   sections: SectionConfig[];
 }
 
@@ -102,7 +126,10 @@ export function normaliserConfigMurs(raw: unknown): MursConfig {
   for (const [wall, valeur] of Object.entries(brut as Record<string, unknown>)) {
     if (!valeur || typeof valeur !== 'object') continue;
     const entree = valeur as Record<string, unknown>;
-    const mode: WallMode = entree.mode === 'spray' ? 'spray' : WALL_MODE_DEFAUT;
+    // ⚠️ `=== true` et non une conversion en booléen : seule la valeur `true` ouvre les
+    // voies. Une chaîne, un nombre ou un objet laissés là par un script sont lus comme
+    // « fermé », l'état qui ne change rien.
+    const voiesOuvertes = entree.voies_ouvertes === true;
     const brutes = Array.isArray(entree.sections) ? entree.sections : [];
     const vues = new Set<SectionPosition>();
     const sections: SectionConfig[] = [];
@@ -115,13 +142,44 @@ export function normaliserConfigMurs(raw: unknown): MursConfig {
     sections.sort(
       (a, b) => SECTION_POSITIONS.indexOf(a.position) - SECTION_POSITIONS.indexOf(b.position)
     );
-    walls[wall] = { mode, sections };
+    walls[wall] = { voies_ouvertes: voiesOuvertes, sections };
   }
   return { walls };
 }
 
-export function modeDuMur(config: MursConfig, wall: string): WallMode {
-  return config.walls[wall]?.mode ?? WALL_MODE_DEFAUT;
+/** La CAPACITÉ, telle que l'ouvreur l'a décidée. */
+export function voiesOuvertesSurLeMur(config: MursConfig, wall: string): boolean {
+  return config.walls[wall]?.voies_ouvertes ?? VOIES_OUVERTES_DEFAUT;
+}
+
+/**
+ * 🔴 LE POINT UNIQUE DE LA DÉCISION « que montre-t-on pour ce mur ? », et elle est DÉRIVÉE.
+ *
+ * `nbBlocsActifs` est le nombre de blocs **quotidiens et actifs** du mur — exactement ce que
+ * l'écran du grimpeur a déjà en mémoire (sa requête porte `type == 'daily'` et
+ * `is_active == true`), donc cette dérivation ne coûte **aucune lecture supplémentaire**.
+ *
+ * ⚠️ Un mur dont les voies sont ouvertes **et** qui porte encore des blocs montre ses BLOCS,
+ * les voies étant offertes à côté : on ne cache jamais un bloc vivant. C'est le cas Güllich.
+ * ⚠️ Un mur dont les voies sont fermées montre ses blocs **quoi qu'il arrive**, même s'il n'en
+ * a aucun — une liste vide est exactement ce qu'il affichait avant le chantier.
+ */
+export function presentationDuMur(
+  config: MursConfig,
+  wall: string,
+  nbBlocsActifs: number
+): PresentationDuMur {
+  if (!voiesOuvertesSurLeMur(config, wall)) return 'blocs';
+  return nbBlocsActifs > 0 ? 'blocs' : 'voies';
+}
+
+/**
+ * Le « pan » d'autrefois, désormais dérivé : voies ouvertes et plus aucun bloc.
+ * ⚠️ Sert à LIBELLER, jamais à décider — la décision est `presentationDuMur`, pour qu'il n'y
+ * ait qu'un seul endroit où elle se prend.
+ */
+export function estUnPan(config: MursConfig, wall: string, nbBlocsActifs: number): boolean {
+  return voiesOuvertesSurLeMur(config, wall) && nbBlocsActifs === 0;
 }
 
 export function sectionsDuMur(config: MursConfig, wall: string): SectionConfig[] {
@@ -161,8 +219,11 @@ export function raisonTracageImpossible(config: MursConfig, wall: string): strin
 
 // ⚠️ `walls` est passé en argument (et non importé de gymConfig) pour garder le module pur
 // ET pour que l'ordre rendu soit celui du circuit physique, qui appartient à gymConfig.
-export function mursEnModeSpray(config: MursConfig, walls: readonly string[]): string[] {
-  return walls.filter((wall) => modeDuMur(config, wall) === 'spray');
+// ⚠️ Les murs où l'on peut tracer sont ceux dont les voies sont OUVERTES, qu'ils portent ou
+// non des blocs : le Güllich y figure avec ses vingt-deux blocs. Rien ici ne dépend de la
+// présentation — un mur peut proposer ses voies tout en affichant ses blocs.
+export function mursAVoiesOuvertes(config: MursConfig, walls: readonly string[]): string[] {
+  return walls.filter((wall) => voiesOuvertesSurLeMur(config, wall));
 }
 
 // Positions encore libres sur un mur — alimente le sélecteur « ajouter une section ».
