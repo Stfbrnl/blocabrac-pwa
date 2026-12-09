@@ -246,7 +246,7 @@ pédagogique : élèves en lignes, blocs en colonnes, qui a buté sur quoi.
 
 ### Voies tracées par les grimpeurs (`client_routes`), V2.84
 
-📖 **Récit complet : [`docs/handoffs/2026-12-09-CC-voies-clients-et-spray-wall.md`](docs/handoffs/2026-12-09-CC-voies-clients-et-spray-wall.md) et le plan qu'il applique.**
+📖 **Récit complet : [`docs/handoffs/2026-12-09-CC-voies-clients-et-spray-wall.md`](docs/handoffs/2026-12-09-CC-voies-clients-et-spray-wall.md) puis [`docs/handoffs/2026-12-09-CC-voies-activables-par-mur.md`](docs/handoffs/2026-12-09-CC-voies-activables-par-mur.md) (V2.85), et les plans qu'ils appliquent.**
 
 Un grimpeur trace sa propre ligne sur la **photo de référence d'une section de mur**. Quatrième
 système à part, sans rapport avec les blocs, les compétitions ni les mini-compétitions.
@@ -267,6 +267,30 @@ système à part, sans rapport avec les blocs, les compétitions ni les mini-com
     propriétaire passe tous les tests mono-section.
   - ⚠️ **Une voie périmée n'est JAMAIS supprimée** : elle quitte l'affichage et reste dans
     « Mes voies », étiquetée. Même invariant que les blocs.
+- 🔴 **UNE CAPACITÉ EST STOCKÉE, LA PRÉSENTATION EST DÉRIVÉE** (V2.85). `app_config/murs` ne
+  porte que `voies_ouvertes: boolean` par mur ; **ce qu'un grimpeur voit** se décide dans
+  `presentationDuMur(config, wall, nbBlocsActifs)`, **point unique**. Voies ouvertes **et** zéro
+  bloc actif → les voies ; sinon → les blocs, **avec les voies offertes à côté**.
+  - ⚠️ **Ne JAMAIS stocker l'absence de blocs** (il y eut un `mode: 'normal' | 'spray'`, qui
+    confondait la décision de l'ouvreur et la conséquence de l'état du mur) : un mur laissé en
+    « pan » puis re-garni de blocs continuait à renvoyer vers les voies, **en cachant des blocs
+    vivants** — la classe des blocs fantômes de la grotte. *Une condition dérivée de la donnée ne
+    peut pas mentir, un réglage peut être posé à tort.* Le vocabulaire « pan » survit comme
+    **combinaison** (`estUnPan`), pas comme champ.
+  - ⚠️ **La dérivation est GRATUITE côté grimpeur** : la requête de `ClientDaily` est déjà bornée
+    à `type == 'daily'` **et** `is_active == true`. Tout nouvel écran qui en aurait besoin doit
+    compter ce qu'il a déjà, jamais relire.
+  - ⚠️ **Ouvrir les voies et désactiver les blocs sont DEUX gestes, deux boutons** : le premier
+    n'écrit que la capacité, le second relit la base et **annonce son compte** (motif de la
+    clôture couplée du 07/11). Les recoller recréerait le couplage.
+  - ⚠️ **L'écran des voies n'affirme RIEN sur les blocs d'un mur** : il ne charge pas
+    `boulders`. Une affirmation qu'un écran n'a pas les moyens de vérifier **se retire**, elle ne
+    se reformule pas. Épinglé, avec les trois clauses ci-dessus, par
+    `test/contrats/voiesClients.test.ts` §⑧.
+  - 🔴 **Le seul cas qui distingue « dérivé » de « stocké » est le mur MIXTE** (voies ouvertes +
+    blocs actifs) : partout ailleurs les deux implémentations rendent la même chose. Le seed en
+    porte un, et le pas e2e correspondant a été vu rouge en remettant un mode stocké, pendant que
+    les deux autres restaient verts.
 - 🔴 **Collection à part, et ce n'est pas un choix** : `boulders/update` est **au plafond** du
   moteur de règles. Ne jamais tenter de ranger une voie dans `boulders`.
 - **Une ascension par grimpeur** (`client_route_ascents/{uid}_{routeId}`), écrite par lui-même :
