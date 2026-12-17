@@ -20,15 +20,20 @@ import {
   Button,
   CircularProgress,
   FormControl,
-  FormLabel,
   MenuItem,
   Snackbar,
   Alert,
   Autocomplete,
   Checkbox,
   ListItemText,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from '@mui/material';
 import { useNavigate, useParams } from 'react-router-dom';
+import { selectionDepuisIds, contenuAEcrire, estSeanceSansContenu } from '../../../utils/courseForm';
+import { registreDepuisGroupe } from '../../../utils/courseRegistry';
 
 interface Course {
   id?: string;
@@ -75,6 +80,15 @@ const CourseForm: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  // ✅ docs/plans/2026-12-17-CN-plan-seances-moniteur.md §2, ceinture et bretelles : tant que la
+  // sélection n'a pas été réellement chargée depuis le document, l'enregistrement n'écrit NI
+  // `exercises` NI `miniCompetitions`. Un `updateDoc` ne doit jamais pouvoir vider un champ
+  // qu'on n'a pas lu — et une séance vidée est ensuite indiscernable d'une séance créée vide.
+  // En création il n'y a rien à charger : la sélection part de zéro et elle est légitime.
+  const [selectionChargee, setSelectionChargee] = useState(!courseId);
+  // ✅ §3 : une séance sans contenu reste légitime (une séance libre en est une) — d'où une
+  // CONFIRMATION, jamais un blocage.
+  const [confirmationVide, setConfirmationVide] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -116,8 +130,10 @@ const CourseForm: React.FC = () => {
           });
         });
         setExercises(exercisesData);
+        return exercisesData;
       } catch (err) {
         setError(`Erreur lors du chargement des exercices : ${err}`);
+        return null;
       }
     };
 
@@ -130,12 +146,24 @@ const CourseForm: React.FC = () => {
           miniCompetitionsData.push({ id: doc.id, name: doc.data().name });
         });
         setMiniCompetitions(miniCompetitionsData);
+        return miniCompetitionsData;
       } catch (err) {
         setError(`Erreur lors du chargement des mini-compétitions : ${err}`);
+        return null;
       }
     };
 
-    const fetchCourse = async () => {
+    // 🔴 LES DEUX CATALOGUES ARRIVENT EN PARAMÈTRES, JAMAIS PAR LA FERMETURE.
+    // C'est le défaut ③ (docs/plans/2026-12-17-CN-plan-seances-moniteur.md §2) : cette fonction
+    // relisait les états React `exercises` / `miniCompetitions`, capturés dans la fermeture du
+    // MÊME passage d'effet, donc encore `[]` — un `setState` ne change pas la variable déjà
+    // capturée. La présélection était donc toujours vide, et « Mettre à jour » réécrivait
+    // ensuite `exercises: []` / `miniCompetitions: []`. Mesuré en navigateur le 17/12/2026 :
+    // une séance portant 1 exercice et 1 mini-compétition en ressortait nue, sans un mot.
+    const fetchCourse = async (
+      catalogueExercices: { id: string; name: string; type: 'validation' | 'data' }[] | null,
+      catalogueMinis: { id: string; name: string }[] | null,
+    ) => {
       if (!isEditMode || !courseId) {
         setIsLoading(false);
         return;
@@ -153,13 +181,12 @@ const CourseForm: React.FC = () => {
             isActive: data.isActive || false,
             MaxParticipants: data.MaxParticipants || 10,
           } as Course);
-          if (data.exercises && data.exercises.length > 0) {
-            const selectedExercisesData = exercises.filter(ex => data.exercises.includes(ex.id));
-            setSelectedExercises(selectedExercisesData);
-          }
-          if (data.miniCompetitions && data.miniCompetitions.length > 0) {
-            const selectedMiniCompetitionsData = miniCompetitions.filter(mc => data.miniCompetitions.includes(mc.id));
-            setSelectedMiniCompetitions(selectedMiniCompetitionsData);
+          // Un catalogue à `null` veut dire que son chargement a ÉCHOUÉ : la sélection reste
+          // alors « non chargée », et l'enregistrement laissera les deux champs intacts.
+          if (catalogueExercices && catalogueMinis) {
+            setSelectedExercises(selectionDepuisIds(catalogueExercices, data.exercises));
+            setSelectedMiniCompetitions(selectionDepuisIds(catalogueMinis, data.miniCompetitions));
+            setSelectionChargee(true);
           }
         }
       } catch (err) {
@@ -169,18 +196,28 @@ const CourseForm: React.FC = () => {
       }
     };
 
-    Promise.all([fetchGroups(), fetchExercises(), fetchMiniCompetitions()]).then(() => {
-      fetchCourse();
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    Promise.all([fetchGroups(), fetchExercises(), fetchMiniCompetitions()]).then(
+      ([, catalogueExercices, catalogueMinis]) => {
+        fetchCourse(catalogueExercices, catalogueMinis);
+      },
+    );
   }, [user, isEditMode, courseId]);
+
+  const exerciseIds = selectedExercises.map((ex) => ex.id);
+  const miniCompetitionIds = selectedMiniCompetitions.map((mc) => mc.id);
+  const sansContenu = estSeanceSansContenu(exerciseIds, miniCompetitionIds);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
 
-    if (!course.groupId) {
-      setError('Veuillez sélectionner un groupe.');
+    // ✅ §3 : le garde-fou « Veuillez sélectionner un groupe » qui vivait ici ne pouvait JAMAIS
+    // se déclencher — la présélection automatique remplit `groupId` dès qu'il existe un groupe,
+    // et le composant rend un écran d'arrêt quand il n'y en a aucun. Il donnait donc l'illusion
+    // d'une validation. Le vrai risque, lui, n'était pas contrôlé : enregistrer une séance où
+    // les élèves ne trouveront rien.
+    if (sansContenu && !confirmationVide) {
+      setConfirmationVide(true);
       return;
     }
 
@@ -195,8 +232,7 @@ const CourseForm: React.FC = () => {
         time: course.time,
         level: course.level,
         groupId: course.groupId,
-        exercises: selectedExercises.map(ex => ex.id),
-        miniCompetitions: selectedMiniCompetitions.map(mc => mc.id),
+        ...contenuAEcrire(selectionChargee, exerciseIds, miniCompetitionIds),
         createdBy: user.uid,
         createdAt: isEditMode ? course.createdAt : new Date(),
         MaxParticipants: course.MaxParticipants,
@@ -206,14 +242,21 @@ const CourseForm: React.FC = () => {
         // ✅ On ne touche pas au tableau Participants/optedOut existant lors d'une mise à jour :
         // l'écraser ici retirait auparavant tous les participants inscrits à chaque édition.
         await updateDoc(doc(db, 'courses', courseId), courseData);
-        setSuccess('Séance mise à jour avec succès !');
+        // ⚠️ Et quand la sélection n'a pas pu être chargée, on le DIT : une sauvegarde partielle
+        // silencieuse est exactement ce qui a produit le défaut ③.
+        setSuccess(selectionChargee
+          ? 'Séance mise à jour avec succès !'
+          : 'Séance mise à jour — contenu laissé intact (la liste des exercices et mini-compétitions n’avait pas pu être chargée).');
       } else {
         // ✅ Inscription par défaut de tous les membres du groupe (opt-out ensuite côté client),
         // au lieu de démarrer avec une liste vide (opt-in).
+        // ⚠️ Ce registre est un INSTANTANÉ, et il le reste : il est resynchronisé à
+        // l'ACTIVATION (utils/courseRegistryWrites.ts), seul moment qui écrit déjà et qui veut
+        // dire quelque chose. La visibilité, elle, ne dépend plus de lui (§4 du plan).
         const selectedGroup = groups.find((g) => g.id === course.groupId);
         await addDoc(collection(db, 'courses'), {
           ...courseData,
-          Participants: selectedGroup?.students || [],
+          Participants: registreDepuisGroupe(selectedGroup?.students),
           optedOut: [],
         });
         setSuccess('Séance créée avec succès !');
@@ -270,8 +313,8 @@ const CourseForm: React.FC = () => {
 
         <Box component="form" onSubmit={handleSubmit} noValidate>
           <FormControl fullWidth margin="normal">
-            <FormLabel>Titre *</FormLabel>
             <TextField
+              label="Titre *"
               name="title"
               value={course.title}
               onChange={(e) => setCourse({ ...course, title: e.target.value })}
@@ -281,8 +324,8 @@ const CourseForm: React.FC = () => {
           </FormControl>
 
           <FormControl fullWidth margin="normal">
-            <FormLabel>Description</FormLabel>
             <TextField
+              label="Description"
               name="description"
               value={course.description}
               onChange={(e) => setCourse({ ...course, description: e.target.value })}
@@ -295,8 +338,9 @@ const CourseForm: React.FC = () => {
 
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
             <FormControl margin="normal" sx={{ flex: '1 1 200px' }}>
-              <FormLabel>Date *</FormLabel>
               <TextField
+                label="Date *"
+                slotProps={{ inputLabel: { shrink: true } }}
                 type="date"
                 value={course.date instanceof Date ? course.date.toISOString().split('T')[0] : ''}
                 onChange={(e) => setCourse({ ...course, date: new Date(e.target.value) })}
@@ -304,8 +348,9 @@ const CourseForm: React.FC = () => {
               />
             </FormControl>
             <FormControl margin="normal" sx={{ flex: '1 1 200px' }}>
-              <FormLabel>Heure *</FormLabel>
               <TextField
+                label="Heure *"
+                slotProps={{ inputLabel: { shrink: true } }}
                 type="time"
                 value={course.time}
                 onChange={(e) => setCourse({ ...course, time: e.target.value })}
@@ -316,8 +361,8 @@ const CourseForm: React.FC = () => {
 
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
             <FormControl margin="normal" sx={{ flex: '1 1 200px' }}>
-              <FormLabel>Niveau *</FormLabel>
               <TextField
+                label="Niveau *"
                 select
                 value={course.level}
                 onChange={(e) => setCourse({ ...course, level: e.target.value })}
@@ -329,8 +374,8 @@ const CourseForm: React.FC = () => {
               </TextField>
             </FormControl>
             <FormControl margin="normal" sx={{ flex: '1 1 200px' }}>
-              <FormLabel>Nombre de places *</FormLabel>
               <TextField
+                label="Nombre de places *"
                 type="number"
                 value={course.MaxParticipants}
                 onChange={(e) =>
@@ -343,14 +388,15 @@ const CourseForm: React.FC = () => {
           </Box>
 
           <FormControl fullWidth margin="normal">
-            <FormLabel>Groupe *</FormLabel>
+            {/* ⚠️ Ni `error` ni `helperText` ici : ce champ ne peut pas être vide (présélection
+                automatique, et écran d'arrêt quand le moniteur n'a aucun groupe). Un état
+                d'erreur qui ne s'affiche jamais donne l'illusion d'une validation — §3 du plan. */}
             <TextField
+              label="Groupe *"
               select
               value={course.groupId}
               onChange={(e) => setCourse({ ...course, groupId: e.target.value })}
               variant="outlined"
-              error={!course.groupId}
-              helperText={!course.groupId ? 'Veuillez sélectionner un groupe' : ''}
             >
               {groups.map((group) => (
                 <MenuItem key={group.id} value={group.id}>{group.name}</MenuItem>
@@ -359,7 +405,6 @@ const CourseForm: React.FC = () => {
           </FormControl>
 
           <FormControl fullWidth margin="normal">
-            <FormLabel>Exercices</FormLabel>
             {exercises.length === 0 ? (
               <Typography color="error" sx={{ mt: 1 }}>
                 Aucun exercice disponible. Veuillez d'abord créer des exercices.
@@ -385,6 +430,7 @@ const CourseForm: React.FC = () => {
                 renderInput={(params) => (
                   <TextField
                     {...params}
+                    label="Exercices"
                     variant="outlined"
                     placeholder="Sélectionnez les exercices pour cette séance"
                   />
@@ -397,7 +443,6 @@ const CourseForm: React.FC = () => {
           </FormControl>
 
           <FormControl fullWidth margin="normal">
-            <FormLabel>Mini-compétitions</FormLabel>
             {miniCompetitions.length === 0 ? (
               <Typography color="text.secondary" sx={{ mt: 1 }}>
                 Aucune mini-compétition disponible. Vous pouvez en créer une depuis "Mini-compétitions".
@@ -420,6 +465,7 @@ const CourseForm: React.FC = () => {
                 renderInput={(params) => (
                   <TextField
                     {...params}
+                    label="Mini-compétitions"
                     variant="outlined"
                     placeholder="Sélectionnez les mini-compétitions pour cette séance"
                   />
@@ -460,6 +506,32 @@ const CourseForm: React.FC = () => {
           </Box>
         </Box>
       </Paper>
+
+      {/* ✅ §3 du plan : une séance sans aucun contenu reste LÉGITIME (une séance libre en est
+          une), donc une confirmation et non une interdiction. Elle annonce la conséquence
+          concrète — « les élèves n'y trouveront rien » — et non la règle enfreinte. */}
+      <Dialog open={confirmationVide} onClose={() => setConfirmationVide(false)}>
+        <DialogTitle>Séance sans contenu</DialogTitle>
+        <DialogContent>
+          <Typography>
+            Cette séance ne contient ni exercice ni mini-compétition. Les élèves n’y trouveront rien.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmationVide(false)}>Revenir au formulaire</Button>
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={(e) => {
+              // La confirmation est déjà posée : ce second passage de handleSubmit la franchit.
+              setConfirmationVide(false);
+              handleSubmit(e as unknown as React.FormEvent);
+            }}
+          >
+            Enregistrer quand même
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={!!error || !!success}
