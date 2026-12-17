@@ -11,6 +11,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { getSessionStatus, canActivate, type SessionStatus } from '../../../utils/courseSessionStatus';
+import { activerSeance, messageDeRegistre } from '../../../utils/courseRegistryWrites';
 import {
   Container,
   Typography,
@@ -31,6 +32,7 @@ import {
   CircularProgress,
   Tooltip,
   Chip,
+  Alert,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -64,6 +66,7 @@ interface Course {
   createdAt: Date;
   activatedAt?: string;
   archivedAt?: string;
+  Participants: string[];
 }
 
 const CoursesList: React.FC = () => {
@@ -73,6 +76,7 @@ const CoursesList: React.FC = () => {
   const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
   const [courseToDelete, setCourseToDelete] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -99,6 +103,7 @@ const CoursesList: React.FC = () => {
               createdAt: convertFirestoreDate(doc.data().createdAt),
               activatedAt: doc.data().activatedAt,
               archivedAt: doc.data().archivedAt,
+              Participants: doc.data().Participants || [],
             } as Course);
           });
           setCourses(coursesData);
@@ -129,9 +134,18 @@ const CoursesList: React.FC = () => {
 
   const toDateStr = (date: Date): string => date.toISOString().split('T')[0];
 
+  // ✅ docs/plans/2026-12-17-CN-plan-seances-moniteur.md §4 : l'activation resynchronise le
+  // REGISTRE depuis l'effectif courant du groupe, dans la MÊME écriture. Elle passe par
+  // `utils/courseRegistryWrites.ts`, seul chemin — cet écran et `CourseDetail.tsx` activent tous
+  // les deux, et un document à plusieurs rédacteurs aux contrats divergents est la forme d'échec
+  // la plus fréquente de ce dépôt.
   const handleActivate = async (course: Course) => {
     try {
-      await updateDoc(doc(db, 'courses', course.id), { activatedAt: new Date().toISOString() });
+      const effet = await activerSeance(db, course.id, course.groupId, course.Participants);
+      // ⚠️ Un geste dont la raison d'être est un effet de bord doit ANNONCER son effet : sans ça,
+      // une activation qui rattache deux élèves est indiscernable d'une activation qui n'en
+      // rattache aucun, et c'est ce silence qui a laissé vivre le registre figé.
+      setInfo(messageDeRegistre(effet));
     } catch (err) {
       setError(`Erreur lors de l'activation de la séance : ${err}`);
     }
@@ -193,6 +207,13 @@ const CoursesList: React.FC = () => {
           <Box sx={{ mb: 2, p: 2, bgcolor: 'error.main', color: 'white', borderRadius: 1 }}>
             {error}
           </Box>
+        )}
+
+        {/* ✅ L'effet de l'activation sur le registre, annoncé sur place et refermable. */}
+        {info && (
+          <Alert severity="info" sx={{ mb: 2 }} onClose={() => setInfo(null)}>
+            {info}
+          </Alert>
         )}
 
         <TableContainer sx={{ overflowX: 'auto' }}>

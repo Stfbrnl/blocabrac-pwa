@@ -95,10 +95,18 @@ const ClientCourses: React.FC = () => {
                 optedOut: doc.data().optedOut || [],
                 exercisesCount: (doc.data().exercises || []).length
               };
-            })
-            // ✅ Ne montrer que les séances où le client fait partie de l'instantané
-            // pris à la création (pas juste "membre actuel du groupe").
-            .filter(session => session.Participants.includes(user.uid));
+            });
+          // 🔴 PLUS AUCUN FILTRE SUR `Participants` ICI — docs/plans/2026-12-17-CN-plan-seances-moniteur.md §4.
+          // La visibilité se dérive de l'APPARTENANCE AU GROUPE, que les deux requêtes ci-dessus
+          // établissent déjà (`Groups` where students array-contains, puis `courses` where
+          // groupId ==) : aucune lecture de plus, et l'écran s'aligne enfin sur `firestore.rules`,
+          // qui autorise depuis toujours tout élève du groupe à lire la séance.
+          //
+          // ⚠️ Le filtre qui vivait ici consommait l'INSTANTANÉ pris à la création : un élève
+          // ajouté au groupe après ne voyait jamais la séance, sans le moindre message. Mesuré le
+          // 17/12/2026 — groupe modifié à 14:50, séance créée à 14:31, deux comptes muets.
+          // `Participants` reste le REGISTRE (qui compose la séance, d'où le relevé du moniteur
+          // tire ses lignes) ; ce n'est pas un filtre d'affichage.
           allSessions.push(...groupSessions);
         }
 
@@ -168,6 +176,7 @@ const ClientCourses: React.FC = () => {
         <Grid container spacing={2} sx={{ mb: 4 }}>
           {upcomingSessions.map((session) => {
             const hasOptedOut = session.optedOut.includes(user.uid);
+            const estAuRegistre = session.Participants.includes(user.uid);
             return (
               <Grid size={{ xs: 12, sm: 6, md: 4 }} key={session.id}>
                 <Card sx={{ height: '100%' }}>
@@ -184,15 +193,25 @@ const ClientCourses: React.FC = () => {
                     {hasOptedOut && (
                       <Alert severity="warning" sx={{ mt: 1 }}>Vous vous êtes désisté(e) de cette séance.</Alert>
                     )}
-                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 2 }}>
-                      <Button
-                        variant={hasOptedOut ? 'contained' : 'outlined'}
-                        color={hasOptedOut ? 'success' : 'error'}
-                        onClick={() => handleToggleOptOut(session)}
-                      >
-                        {hasOptedOut ? 'Je viens finalement' : 'Je ne pourrai pas venir'}
-                      </Button>
-                    </Box>
+                    {/* ⚠️ Le désistement n'est offert qu'à un élève DÉJÀ au registre : la règle
+                        Firestore l'exige (`Participants.hasAny([uid])`), et un bouton qui part en
+                        permission-denied est pire qu'un bouton absent. Les autres sont rattachés
+                        à l'activation — et l'écran le dit, plutôt que de laisser un vide. */}
+                    {estAuRegistre ? (
+                      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 2 }}>
+                        <Button
+                          variant={hasOptedOut ? 'contained' : 'outlined'}
+                          color={hasOptedOut ? 'success' : 'error'}
+                          onClick={() => handleToggleOptOut(session)}
+                        >
+                          {hasOptedOut ? 'Je viens finalement' : 'Je ne pourrai pas venir'}
+                        </Button>
+                      </Box>
+                    ) : (
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>
+                        Tu seras inscrit·e à cette séance quand ta monitrice l’activera.
+                      </Typography>
+                    )}
                   </CardContent>
                 </Card>
               </Grid>
@@ -208,6 +227,7 @@ const ClientCourses: React.FC = () => {
         <Grid container spacing={2} sx={{ mb: 4 }}>
           {activeSessions.map((session) => {
             const hasOptedOut = session.optedOut.includes(user.uid);
+            const estAuRegistre = session.Participants.includes(user.uid);
             return (
               <Grid size={{ xs: 12, sm: 6, md: 4 }} key={session.id}>
                 <Card sx={{ height: '100%' }}>
@@ -224,11 +244,13 @@ const ClientCourses: React.FC = () => {
                         <Alert severity="info">Vous vous étiez désisté(e) : accès non disponible.</Alert>
                       ) : (
                         <Button
-                          variant="contained"
+                          variant={estAuRegistre ? 'contained' : 'outlined'}
                           color="primary"
                           onClick={() => navigate(`/client/courses/session/${session.id}`)}
                         >
-                          Valider les exercices
+                          {/* ⚠️ Un bouton ne promet que ce que l'écran suivant tiendra : hors
+                              registre, la validation est fermée et c'est la séance qui l'explique. */}
+                          {estAuRegistre ? 'Valider les exercices' : 'Voir la séance'}
                         </Button>
                       )}
                     </Box>

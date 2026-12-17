@@ -18,6 +18,9 @@ const BASE_URL = process.env.BASE_URL || 'http://localhost:5173';
 const PASSWORD = 'TestPassword123!';
 const MONITEUR_EMAIL = 'moniteur.seances.test@blocabrac.test';
 const PRESENT_EMAIL = 'present.seances.test@blocabrac.test';
+const AJOUTE_AVANT_EMAIL = 'ajoute-avant.seances.test@blocabrac.test';
+const AJOUTE_APRES_EMAIL = 'ajoute-apres.seances.test@blocabrac.test';
+const RETIRE_EMAIL = 'retire.seances.test@blocabrac.test';
 const MINI = 'Mini-compét Séances E2E';
 
 let stepNum = 0;
@@ -56,10 +59,14 @@ async function main() {
   const browser = await chromium.launch();
   const moniteur = await (await browser.newContext()).newPage();
   const present = await (await browser.newContext()).newPage();
+  const ajouteAvant = await (await browser.newContext()).newPage();
+  const ajouteApres = await (await browser.newContext()).newPage();
 
   await step('Connexions', async () => {
     await login(moniteur, MONITEUR_EMAIL);
     await login(present, PRESENT_EMAIL);
+    await login(ajouteAvant, AJOUTE_AVANT_EMAIL);
+    await login(ajouteApres, AJOUTE_APRES_EMAIL);
   });
 
   // ═══ ⑤ — une séance PROGRAMMÉE montre son contenu, en lecture seule ═══
@@ -147,6 +154,130 @@ async function main() {
     const cree = await adminDb.collection('courses').where('title', '==', titrePlein).get();
     assert(cree.size === 1, `1 séance attendue, ${cree.size} trouvée(s)`);
     assert((cree.docs[0].data().miniCompetitions || []).length === 1, 'la mini-compétition choisie n’a pas été enregistrée');
+  });
+
+  // ═══ ① — registre et visibilité : deux rôles, deux mécanismes ═══
+  await step('① Un élève ajouté au groupe APRÈS la création voit la séance programmée', async () => {
+    // ⚠️ Le préalable est AFFIRMÉ, pas supposé : il n'est pas au registre. Sans cette ligne, le pas
+    // resterait vert sur une séance dont le registre contiendrait tout le monde — il ne
+    // vérifierait alors plus rien.
+    const uid = (await adminDb.collection('users').where('email', '==', AJOUTE_AVANT_EMAIL).get()).docs[0].id;
+    const avant = (await adminDb.collection('courses').doc('seance-programmee').get()).data();
+    assert(!(avant.Participants || []).includes(uid), 'préalable rompu : cet élève est déjà au registre');
+
+    await gotoAndWait(ajouteAvant, '/client/courses', 'Mes Cours');
+    await ajouteAvant.waitForTimeout(1500);
+    const texte = (await ajouteAvant.locator('body').innerText()).replace(/\s+/g, ' ');
+    assert(texte.includes('Séance programmée E2E'), 'la séance programmée reste invisible pour lui');
+
+    // Et le désistement ne lui est PAS offert : la règle Firestore le refuserait.
+    const carte = ajouteAvant.locator('.MuiCard-root', { hasText: 'Séance programmée E2E' });
+    const desistements = await carte.getByRole('button', { name: 'Je ne pourrai pas venir' }).count();
+    assert(desistements === 0, 'un élève hors registre se voit offrir un désistement que la règle refusera');
+    assert(texte.includes('Tu seras inscrit·e à cette séance quand ta monitrice l’activera'),
+      'rien n’explique pourquoi le désistement n’est pas offert');
+  });
+
+  await step('① L’activation resynchronise le registre depuis l’effectif du groupe', async () => {
+    await gotoAndWait(moniteur, '/moniteur/courses', 'Gestion des séances');
+    const ligne = moniteur.locator('tr', { hasText: 'Séance programmée E2E' });
+    await ligne.getByLabel('Activer (séance du jour)').click();
+    // 🔴 DEUX PIÈGES D'OBSERVATION ICI, tous deux rencontrés le 17/12 avant d'écrire ceci.
+    // ① `getByText('Active')` est satisfait PAR L'INFOBULLE « Activer (séance du jour) », présente
+    //    avant même le clic : le pas lisait ce qui passait au lieu de désigner ce qu'il regarde.
+    // ② la PUCE de statut, elle, bascule sur l'écriture LOCALE du SDK (compensation de latence,
+    //    `onSnapshot` émet l'état en attente), donc AVANT l'accusé du serveur. Mesuré : la puce
+    //    dit « Active » alors que le serveur n'a encore ni `activatedAt` ni le registre, qui
+    //    arrivent ~2 s plus tard. Une assertion lue côté SERVEUR derrière une attente lue côté
+    //    CLIENT rougit pour une raison qui n'est pas celle qu'elle teste.
+    // L'oracle correct est donc l'ANNONCE, posée seulement une fois le `updateDoc` résolu.
+    await moniteur.getByText(/Registre (resynchronisé|déjà à jour)/).waitFor({ timeout: 15000 });
+
+    const apres = (await adminDb.collection('courses').doc('seance-programmee').get()).data();
+    const groupe = (await adminDb.collection('Groups').doc('seances-group').get()).data();
+    // La TAILLE d'abord, l'identité ensuite : le registre doit être EXACTEMENT l'effectif du groupe.
+    assert((apres.Participants || []).length === groupe.students.length,
+      `registre de ${(apres.Participants || []).length} pour un groupe de ${groupe.students.length}`);
+    groupe.students.forEach((uid) => assert(apres.Participants.includes(uid), `${uid} absent du registre après activation`));
+
+    // Et l'écran a ANNONCÉ son effet, plutôt que de réussir en silence.
+    const bandeau = (await moniteur.locator('body').innerText()).replace(/\s+/g, ' ');
+    assert(/Registre (resynchronisé|déjà à jour)/.test(bandeau),
+      `aucune annonce de l'effet sur le registre : ${bandeau.slice(0, 200)}`);
+  });
+
+  await step('① Entré au registre à l’activation, l’élève peut valider (témoin inverse)', async () => {
+    // ⚠️ Ce pas existe pour que le suivant ne puisse pas rougir « pour une autre raison » :
+    // `ajouteApres` était au groupe AVANT l'activation, il est donc au registre et DOIT pouvoir
+    // valider. Sans ce témoin, « ne peut pas valider » ne distinguerait pas une garde correcte
+    // d'un écran cassé.
+    await ajouteApres.goto(BASE_URL + '/client/courses/session/seance-programmee');
+    await ajouteApres.getByRole('heading', { name: /Séance programmée E2E/ }).waitFor({ timeout: 15000 });
+    await ajouteApres.waitForTimeout(1500);
+    const texte = (await ajouteApres.locator('body').innerText()).replace(/\s+/g, ' ');
+    assert(texte.includes('Exercice de séance E2E'), 'le contenu n’est pas visible');
+    const peutValider = await ajouteApres.getByRole('button', { name: '✅ Réussi' }).count();
+    assert(peutValider > 0, 'un élève entré au registre à l’activation doit pouvoir valider');
+  });
+
+  await step('① Un élève ajouté APRÈS l’activation voit la séance, ne valide pas, et lit pourquoi', async () => {
+    // `retire` entre dans le groupe maintenant : l'activation est passée, le registre l'ignore.
+    const retire = (await adminDb.collection('users').where('email', '==', RETIRE_EMAIL).get()).docs[0].id;
+    await adminDb.collection('Groups').doc('seances-group').update({
+      students: admin.firestore.FieldValue.arrayUnion(retire),
+    });
+    const registre = (await adminDb.collection('courses').doc('seance-programmee').get()).data().Participants || [];
+    assert(!registre.includes(retire), 'préalable rompu : le nouvel arrivant est déjà au registre');
+
+    const page = await (await browser.newContext()).newPage();
+    await login(page, RETIRE_EMAIL);
+    await page.goto(BASE_URL + '/client/courses/session/seance-programmee');
+    await page.getByRole('heading', { name: /Séance programmée E2E/ }).waitFor({ timeout: 15000 });
+    await page.waitForTimeout(1500);
+    const texte = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+    assert(texte.includes('Exercice de séance E2E'), 'le contenu devrait rester visible pour lui aussi');
+    const boutons = await page.getByRole('button', { name: '✅ Réussi' }).count();
+    assert(boutons === 0, `hors registre, la validation doit être fermée — ${boutons} bouton(s) offert(s)`);
+    assert(texte.includes('demande à ta monitrice de te rattacher'),
+      `l'écran ne dit pas quoi faire : ${texte.slice(0, 300)}`);
+  });
+
+  await step('① L’élève retiré du groupe RESTE au registre d’une séance archivée', async () => {
+    // 🔴 LE TEST QUI PROTÈGE LE REGISTRE. `Moniteur/Stats/StatsList.tsx` tire toutes les LIGNES de
+    // son relevé de ce tableau : un élève sorti du groupe doit y garder la sienne, sinon le suivi
+    // du moniteur réécrit son histoire en silence.
+    const retire = (await adminDb.collection('users').where('email', '==', RETIRE_EMAIL).get()).docs[0].id;
+    await adminDb.collection('Groups').doc('seances-group').update({
+      students: admin.firestore.FieldValue.arrayRemove(retire),
+    });
+    const archivee = (await adminDb.collection('courses').doc('seance-archivee').get()).data();
+    assert((archivee.Participants || []).length === 2,
+      `2 participants attendus au registre archivé, ${(archivee.Participants || []).length} trouvé(s)`);
+    assert(archivee.Participants.includes(retire), 'le registre de la séance archivée a perdu l’élève retiré');
+
+    // Et l'écran du moniteur le montre encore.
+    await moniteur.goto(BASE_URL + '/moniteur/courses/seance-archivee');
+    await moniteur.getByRole('heading', { name: 'Participants (2/10)' }).waitFor({ timeout: 15000 });
+    const texte = (await moniteur.locator('body').innerText()).replace(/\s+/g, ' ');
+    assert(texte.includes('Rétif'), `l'élève retiré a disparu du registre affiché : ${texte.slice(0, 300)}`);
+
+    // ⚠️ Et la soupape n'est PAS offerte sur une séance archivée.
+    const soupape = await moniteur.getByRole('button', { name: 'Resynchroniser le registre' }).count();
+    assert(soupape === 0, 'la resynchronisation est offerte sur une séance archivée — elle y détruirait un fait daté');
+  });
+
+  await step('① La soupape resynchronise et annonce son effet', async () => {
+    await moniteur.goto(BASE_URL + '/moniteur/courses/seance-a-modifier');
+    await moniteur.getByRole('button', { name: 'Resynchroniser le registre' }).waitFor({ timeout: 15000 });
+    const avant = (await adminDb.collection('courses').doc('seance-a-modifier').get()).data().Participants || [];
+    const groupe = (await adminDb.collection('Groups').doc('seances-group').get()).data().students;
+    assert(avant.length !== groupe.length,
+      `préalable rompu : registre (${avant.length}) et groupe (${groupe.length}) déjà d'accord, le pas ne mesurerait rien`);
+
+    await moniteur.getByRole('button', { name: 'Resynchroniser le registre' }).click();
+    await moniteur.getByText(/Registre resynchronisé/).waitFor({ timeout: 10000 });
+    const apres = (await adminDb.collection('courses').doc('seance-a-modifier').get()).data().Participants || [];
+    assert(apres.length === groupe.length, `registre de ${apres.length} pour un groupe de ${groupe.length}`);
   });
 
   await browser.close();

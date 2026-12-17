@@ -22,8 +22,9 @@ import {
   Alert,
 } from '@mui/material';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Edit as EditIcon, PlayArrow as PlayArrowIcon, Archive as ArchiveIcon } from '@mui/icons-material';
+import { Edit as EditIcon, PlayArrow as PlayArrowIcon, Archive as ArchiveIcon, Sync as SyncIcon } from '@mui/icons-material';
 import { getSessionStatus, canActivate, type SessionStatus } from '../../../utils/courseSessionStatus';
+import { activerSeance, resynchroniserRegistre, messageDeRegistre } from '../../../utils/courseRegistryWrites';
 
 interface Course {
   id: string;
@@ -64,6 +65,20 @@ const CourseDetail: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  // ✅ Les noms du registre, résolus un par un. Extrait de l'effet pour que l'activation et la
+  // resynchronisation rafraîchissent la liste affichée : sans ça, l'écran continuerait d'afficher
+  // l'ancien registre après l'avoir réécrit — un geste dont on ne voit pas l'effet.
+  const rechargerParticipants = async (uids: string[]) => {
+    const resolus = await Promise.all(uids.map(async (uid) => {
+      const userDoc = await getDoc(doc(db, 'users', uid));
+      if (!userDoc.exists()) return null;
+      const data = userDoc.data();
+      const name = `${data.first_name || ''} ${data.last_name || ''}`.trim() || data.email || uid;
+      return { uid: userDoc.id, name };
+    }));
+    setParticipants(resolus.filter(Boolean) as User[]);
+  };
+
   useEffect(() => {
     if (!user || !courseId) return;
 
@@ -81,17 +96,7 @@ const CourseDetail: React.FC = () => {
             optedOut: docSnap.data().optedOut || [],
           } as Course);
 
-          // Charger les participants
-          const participantIds = docSnap.data().Participants || [];
-          const participantPromises = participantIds.map(async (uid: string) => {
-            const userDoc = await getDoc(doc(db, 'users', uid));
-            if (!userDoc.exists()) return null;
-            const data = userDoc.data();
-            const name = `${data.first_name || ''} ${data.last_name || ''}`.trim() || data.email || uid;
-            return { uid: userDoc.id, name };
-          });
-          const resolvedParticipants = (await Promise.all(participantPromises)).filter(Boolean) as User[];
-          setParticipants(resolvedParticipants);
+          await rechargerParticipants(docSnap.data().Participants || []);
         }
       } catch (err) {
         setError(`Erreur lors du chargement de la séance : ${err}`);
@@ -103,14 +108,35 @@ const CourseDetail: React.FC = () => {
     fetchCourse();
   }, [user, courseId]);
 
+  // ✅ docs/plans/2026-12-17-CN-plan-seances-moniteur.md §4 : même chemin unique que
+  // `CoursesList.tsx`. L'activation resynchronise le registre depuis l'effectif courant du
+  // groupe, dans la MÊME écriture — c'est le seul moment qui écrit déjà et qui veut dire quelque
+  // chose (« voici qui compose la séance d'aujourd'hui »).
   const handleActivate = async () => {
     if (!course) return;
     try {
-      await updateDoc(doc(db, 'courses', course.id), { activatedAt: new Date().toISOString() });
-      setCourse({ ...course, activatedAt: new Date().toISOString() });
-      setSuccess('Séance activée : les clients inscrits peuvent maintenant valider les exercices.');
+      const effet = await activerSeance(db, course.id, course.groupId, course.Participants);
+      setCourse({ ...course, activatedAt: effet.activatedAt, Participants: effet.participants });
+      await rechargerParticipants(effet.participants);
+      setSuccess(`Séance activée. ${messageDeRegistre(effet)}`);
     } catch (err) {
       setError(`Erreur lors de l'activation : ${err}`);
+    }
+  };
+
+  // ✅ La SOUPAPE du §4, et rien de plus : un cas limite, pas le mécanisme principal. Offerte
+  // tant que la séance n'est pas archivée — le registre d'une séance archivée est un fait daté
+  // dont `Moniteur/Stats/StatsList.tsx` tire toutes les LIGNES de son relevé, et un élève sorti
+  // du groupe doit y garder la sienne.
+  const handleResynchroniser = async () => {
+    if (!course) return;
+    try {
+      const effet = await resynchroniserRegistre(db, course.id, course.groupId, course.Participants);
+      setCourse({ ...course, Participants: effet.participants });
+      await rechargerParticipants(effet.participants);
+      setSuccess(messageDeRegistre(effet));
+    } catch (err) {
+      setError(`Erreur lors de la resynchronisation du registre : ${err}`);
     }
   };
 
@@ -205,6 +231,11 @@ const CourseDetail: React.FC = () => {
             {status === 'active' && (
               <Button variant="outlined" color="info" startIcon={<ArchiveIcon />} onClick={handleArchive}>
                 Archiver maintenant
+              </Button>
+            )}
+            {status !== 'archived' && (
+              <Button variant="outlined" startIcon={<SyncIcon />} onClick={handleResynchroniser}>
+                Resynchroniser le registre
               </Button>
             )}
           </Box>
