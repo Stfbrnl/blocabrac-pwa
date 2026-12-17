@@ -473,9 +473,17 @@ service cloud.firestore {
 
     // ========== 5. Cours ==========
     match /courses/{courseId} {
+      // ✅ Quatre titres à lire une séance, et le troisième est nouveau (17/12/2026) :
+      //    ① l'avoir créée, ② être un élève du groupe, ③ MENER le groupe, ④ être admin.
+      // ⚠️ `moniteurId` ouvrait déjà `update` et `delete` ci-dessous, mais PAS `read` : celui qui
+      // mène un groupe pouvait modifier et supprimer une séance qu'il n'avait pas le droit de
+      // lire. Alice crée le groupe, un collègue crée la séance, et le relevé de ses propres
+      // élèves lui était refusé. Une asymétrie de ce sens-là n'a aucune justification : le droit
+      // d'écrire suppose celui de lire.
       allow read: if request.auth != null &&
                      (resource.data.createdBy == request.auth.uid ||
                       get(/databases/$(database)/documents/Groups/$(resource.data.groupId)).data.students.hasAny([request.auth.uid]) ||
+                      get(/databases/$(database)/documents/Groups/$(resource.data.groupId)).data.moniteurId == request.auth.uid ||
                       isUserRole("admin"));
       allow create: if request.auth != null &&
                       (isUserRole("moniteur") ||

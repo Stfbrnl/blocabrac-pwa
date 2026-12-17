@@ -9,13 +9,17 @@ import {
   assertSucceeds,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { setDoc, doc, getDoc, updateDoc, deleteDoc, runTransaction, type Firestore } from 'firebase/firestore';
+import { setDoc, doc, getDoc, getDocs, collection, query, where, updateDoc, deleteDoc, runTransaction, type Firestore } from 'firebase/firestore';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
 const MONITEUR_UID = 'moniteur-1';
 const CLIENT_UID = 'client-1';
 const OTHER_CLIENT_UID = 'client-2';
+/** Celui qui MÈNE le groupe sans avoir créé la séance : le cas qu'Alice a rencontré. */
+const MONITEUR_MENEUR_UID = 'moniteur-meneur';
+/** Un moniteur sans aucun lien : il borne la clause, sinon elle ouvrirait à tous les moniteurs. */
+const MONITEUR_ETRANGER_UID = 'moniteur-etranger';
 const GROUP_ID = 'group-1';
 
 let testEnv: RulesTestEnvironment;
@@ -42,6 +46,8 @@ beforeEach(async () => {
     await setDoc(doc(db, 'users', MONITEUR_UID), { roles: ['moniteur'] });
     await setDoc(doc(db, 'users', CLIENT_UID), { roles: ['client'] });
     await setDoc(doc(db, 'users', OTHER_CLIENT_UID), { roles: ['client'] });
+    await setDoc(doc(db, 'users', MONITEUR_MENEUR_UID), { roles: ['moniteur'] });
+    await setDoc(doc(db, 'users', MONITEUR_ETRANGER_UID), { roles: ['moniteur'] });
     await setDoc(doc(db, 'Groups', GROUP_ID), {
       createdBy: MONITEUR_UID,
       moniteurId: MONITEUR_UID,
@@ -1538,5 +1544,86 @@ describe('app_config/murs : qui écrit le mode des murs', () => {
     });
     const db = testEnv.authenticatedContext(CLIENT_UID).firestore();
     await assertSucceeds(getDoc(doc(db, 'app_config', 'murs')));
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════════════
+// LECTURE D'UNE SÉANCE : mener le groupe est un titre, au même rang qu'avoir créé la séance
+// ═══════════════════════════════════════════════════════════════════════════════════════
+//
+// 🔴 `moniteurId` ouvrait `update` et `delete` mais PAS `read` : celui qui mène un groupe
+// pouvait modifier et supprimer une séance qu'il n'avait pas le droit de lire. Alice crée le
+// groupe, un collègue crée la séance, et le relevé de ses propres élèves lui était refusé.
+describe('courses : lecture par le moniteur qui mène le groupe', () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      // Une séance du MÊME groupe, créée par quelqu'un d'autre : c'est tout le cas.
+      await setDoc(doc(context.firestore(), 'courses', 'course-collegue'), {
+        createdBy: 'un-collegue',
+        groupId: GROUP_ID,
+        title: 'Séance du collègue',
+        date: '2026-07-22',
+        Participants: [CLIENT_UID],
+        optedOut: [],
+      });
+      // Et une séance d'un groupe qu'il ne mène pas, pour que la liste ci-dessous ait quelque
+      // chose à NE PAS rendre : une requête qui ne pourrait rien exclure ne prouverait rien.
+      await setDoc(doc(context.firestore(), 'Groups', 'group-ailleurs'), {
+        createdBy: MONITEUR_ETRANGER_UID,
+        moniteurId: MONITEUR_ETRANGER_UID,
+        students: [OTHER_CLIENT_UID],
+      });
+      await setDoc(doc(context.firestore(), 'courses', 'course-ailleurs'), {
+        createdBy: MONITEUR_ETRANGER_UID,
+        groupId: 'group-ailleurs',
+        title: 'Séance d’ailleurs',
+        date: '2026-07-23',
+        Participants: [OTHER_CLIENT_UID],
+        optedOut: [],
+      });
+    });
+  });
+
+  it('autorise la lecture de la séance d’un collègue sur un groupe qu’il mène', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), 'Groups', GROUP_ID), { moniteurId: MONITEUR_MENEUR_UID });
+    });
+    const db = testEnv.authenticatedContext(MONITEUR_MENEUR_UID).firestore();
+    await assertSucceeds(getDoc(doc(db, 'courses', 'course-collegue')));
+  });
+
+  it('autorise la REQUÊTE par groupId, c’est-à-dire ce que l’écran fait vraiment', async () => {
+    // ⚠️ Une permission sur un `get` ne se transporte pas à un `list` : le moteur évalue la
+    // règle sur chaque document rendu, et un seul refus fait échouer toute la requête. C'est
+    // la requête qu'il faut exercer, pas sa voisine.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), 'Groups', GROUP_ID), { moniteurId: MONITEUR_MENEUR_UID });
+    });
+    const db = testEnv.authenticatedContext(MONITEUR_MENEUR_UID).firestore();
+    const snap = await assertSucceeds(
+      getDocs(query(collection(db, 'courses'), where('groupId', 'in', [GROUP_ID])))
+    );
+    // La TAILLE avant l'identité : sans elle, « la requête a réussi » ne dirait pas ce qu'elle a rendu.
+    expect(snap.size).toBe(2);
+    expect(snap.docs.map((d) => d.id).sort()).toEqual(['course-1', 'course-collegue']);
+  });
+
+  it('refuse toujours un moniteur sans aucun lien avec le groupe', async () => {
+    // Le garde de la clause : elle ne doit pas ouvrir `courses` à tous les moniteurs.
+    const db = testEnv.authenticatedContext(MONITEUR_ETRANGER_UID).firestore();
+    await assertFails(getDoc(doc(db, 'courses', 'course-collegue')));
+    await assertFails(getDocs(query(collection(db, 'courses'), where('groupId', 'in', [GROUP_ID]))));
+  });
+
+  it('refuse la requête dès qu’UN seul groupe demandé ne lui appartient pas', async () => {
+    // ⚠️ Une requête `in` est tout-ou-rien : demander un groupe de trop ne rend pas « le reste »,
+    // elle échoue entièrement. C'est pourquoi l'écran ne demande que les groupes qu'il a lus.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), 'Groups', GROUP_ID), { moniteurId: MONITEUR_MENEUR_UID });
+    });
+    const db = testEnv.authenticatedContext(MONITEUR_MENEUR_UID).firestore();
+    await assertFails(
+      getDocs(query(collection(db, 'courses'), where('groupId', 'in', [GROUP_ID, 'group-ailleurs'])))
+    );
   });
 });

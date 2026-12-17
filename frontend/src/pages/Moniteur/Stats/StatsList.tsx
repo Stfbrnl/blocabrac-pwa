@@ -48,6 +48,7 @@ import {
 import { buildMiniCompetitionRanking, selectableMiniCompetitions } from '../../../utils/miniCompetitionRanking';
 import { buildMiniCompetitionReleve } from '../../../utils/miniCompetitionReleve';
 import { boulderColorChipSx } from '../../../utils/boulderColorDisplay';
+import { normaliserDateSeance } from '../../../utils/salleEnActivite';
 
 // Types pour les données
 interface User {
@@ -126,11 +127,16 @@ interface UserResult {
 /**
  * Une séance, réduite à ce dont le relevé a besoin.
  *
- * ⚠️ POURQUOI SEULEMENT LES SÉANCES QUE CE MONITEUR A CRÉÉES : `firestore.rules` n'autorise la
- * lecture d'un `courses` qu'à son `createdBy`, à un élève du groupe, ou à un admin — le
- * `moniteurId` du groupe n'ouvre que l'ÉCRITURE. Une requête sur toute la collection serait
- * donc refusée en bloc (Firestore refuse une requête qu'il ne peut pas prouver autorisée),
- * et c'est pourquoi on reprend exactement la requête de `CoursesList.tsx`.
+ * ⚠️ DEUX REQUÊTES, FUSIONNÉES PAR IDENTIFIANT, et pas une sur toute la collection : les
+ * séances qu'il a CRÉÉES, et celles portant sur un groupe qu'il MÈNE. `firestore.rules`
+ * n'autorise la lecture d'un `courses` qu'à son `createdBy`, à un élève du groupe, au
+ * `moniteurId` de son groupe (ouvert le 17/12/2026 — il n'ouvrait jusque-là que l'écriture)
+ * ou à un admin ; une requête non contrainte serait refusée en bloc.
+ *
+ * 🟠 RÉSIDU CONNU : un admin qui ouvre CET écran ne voit toujours aucune séance, parce que
+ * l'écran dérive ses groupes de `where('moniteurId','==',uid)` et qu'un admin n'en mène
+ * aucun. Les règles, elles, le laissent tout lire. Non corrigé ici : ce serait un autre
+ * écran (lister tous les groupes), pas une autre requête.
  *
  * ⚠️ Et le filtre par mini-compétition se fait CÔTÉ CLIENT plutôt qu'avec un
  * `array-contains` : combiné à l'égalité sur `createdBy`, il exigerait un index composite,
@@ -140,7 +146,16 @@ interface UserResult {
 interface CourseLite {
   id: string;
   name: string;
-  date: string;
+  /**
+   * 🔴 LE JOUR NORMALISÉ ("YYYY-MM-DD"), ou `null` si la valeur stockée est illisible —
+   * JAMAIS la valeur brute de Firestore. `courses.date` est un **`Timestamp`** en production
+   * (mesuré le 17/12/2026 : 4 séances sur 4), et cet écran la consommait telle quelle : un
+   * `localeCompare` dessus **lève**, et un `Timestamp` rendu en JSX fait planter React
+   * (« Objects are not valid as a React child »), donc disparaître tout le relevé.
+   * ⚠️ Un type d'interface dit ce qu'une fonction consomme, jamais ce qu'une collection
+   * stocke : c'est en lisant `date: string` qu'on croit n'avoir rien à faire.
+   */
+  date: string | null;
   Participants: string[];
   optedOut: string[];
   miniCompetitions: string[];
@@ -217,6 +232,13 @@ const StatsList: React.FC = () => {
   };
 
   // Fonction pour convertir un Timestamp ou Date en string
+  // ⚠️ Le JOUR d'une séance, déjà normalisé, rendu en français. Jamais la valeur brute : un
+  // `Timestamp` passé en enfant JSX fait lever React (« Objects are not valid as a React
+  // child »), c'est-à-dire disparaître l'écran entier — le relevé ne s'affichait pas « mal »,
+  // il ne s'affichait pas du tout.
+  const jourFr = (jour: string | null): string =>
+    (jour === null ? 'date illisible' : jour.split('-').reverse().join('/'));
+
   const formatDate = (date: unknown): string => {
     if (!date) return 'N/A';
     if (date instanceof Date) return date.toLocaleDateString('fr-FR');
@@ -269,20 +291,43 @@ const StatsList: React.FC = () => {
         }));
         setGroups(groupsList);
 
-        // ✅ Les séances que CE moniteur a créées — même requête que CoursesList.tsx, la
-        // seule que les règles autorisent (voir l'interface CourseLite). Elles servent à
-        // connaître les PARTICIPANTS d'une séance, c'est-à-dire les lignes du relevé : un
-        // élève qui n'a rien validé n'existe pas dans `client_course_results`, donc il ne
-        // peut pas venir de là.
-        const seancesSnapshot = await getDocs(
-          query(collection(db, 'courses'), where('createdBy', '==', user.uid))
-        );
-        setMesSeances(seancesSnapshot.docs.map((d) => {
+        // ✅ Les séances que ce moniteur a le droit de lire, par DEUX titres qui ne se
+        // recouvrent pas : celles qu'il a CRÉÉES, et celles qui portent sur un groupe qu'il
+        // MÈNE. Elles servent à connaître les PARTICIPANTS d'une séance, c'est-à-dire les
+        // lignes du relevé : un élève qui n'a rien validé n'existe pas dans
+        // `client_course_results`, donc il ne peut pas venir de là.
+        //
+        // 🔴 LA SECONDE REQUÊTE A EXIGÉ D'OUVRIR LA RÈGLE DE LECTURE : `moniteurId` ouvrait
+        // `update` et `delete` sur `courses`, mais pas `read` — celui qui mène un groupe
+        // pouvait modifier et supprimer une séance qu'il n'avait pas le droit de lire. Alice
+        // crée le groupe, un collègue crée la séance, et le relevé de ses propres élèves lui
+        // était refusé. ⚠️ Élargir la requête SEULE aurait rendu `permission-denied` : c'est
+        // un arbitrage requête + règles, et les deux se déploient ensemble.
+        //
+        // ⚠️ Fusion PAR IDENTIFIANT, exactement comme la fusion `role`/`roles[]` : une séance
+        // qu'il a créée sur un groupe qu'il mène remonte dans les deux requêtes, et la compter
+        // deux fois dupliquerait chaque ligne du relevé.
+        const lirePar = async (contrainte: ReturnType<typeof where>) =>
+          (await getDocs(query(collection(db, 'courses'), contrainte))).docs;
+        const docsSeances = new Map<string, (typeof seancesParAuteur)[number]>();
+        const seancesParAuteur = await lirePar(where('createdBy', '==', user.uid));
+        seancesParAuteur.forEach((d) => docsSeances.set(d.id, d));
+        // ⚠️ `in` plafonne à 30 valeurs, et une requête `in` est TOUT-OU-RIEN : un seul groupe
+        // de trop la fait échouer entièrement, elle ne rend pas « le reste ». D'où le découpage,
+        // et d'où le fait qu'on ne demande QUE les groupes qu'on vient de lire.
+        for (let i = 0; i < groupsList.length; i += 30) {
+          const lot = groupsList.slice(i, i + 30).map((g) => g.id);
+          if (lot.length === 0) continue;
+          (await lirePar(where('groupId', 'in', lot))).forEach((d) => docsSeances.set(d.id, d));
+        }
+        setMesSeances([...docsSeances.values()].map((d) => {
           const data = d.data();
           return {
             id: d.id,
             name: data.name || '',
-            date: data.date || '',
+            // 🔴 NORMALISÉE ICI, UNE FOIS, par le point unique du dépôt — jamais une seconde
+            // convention de date, qui serait visible un soir sur deux écrans côte à côte.
+            date: normaliserDateSeance(data.date),
             Participants: data.Participants || [],
             optedOut: data.optedOut || [],
             miniCompetitions: data.miniCompetitions || [],
@@ -502,8 +547,15 @@ const StatsList: React.FC = () => {
   const seancesDeLaMiniCompetition = selectedMiniCompetitionId
     ? mesSeances
       .filter((c) => c.miniCompetitions.includes(selectedMiniCompetitionId))
-      // Plus récente d'abord : c'est celle qu'on vient de faire tourner.
-      .sort((a, b) => b.date.localeCompare(a.date))
+      // Plus récente d'abord : c'est celle qu'on vient de faire tourner. ⚠️ Une date illisible
+      // part en FIN de liste et non en tête : elle ne doit pas devenir la séance par défaut du
+      // relevé, mais elle ne doit pas disparaître non plus — l'écran l'annonce.
+      .sort((a, b) => {
+        if (a.date === b.date) return 0;
+        if (a.date === null) return 1;
+        if (b.date === null) return -1;
+        return b.date.localeCompare(a.date);
+      })
     : [];
   const seanceCourante = seancesDeLaMiniCompetition.find((c) => c.id === seanceChoisieId)
     ?? seancesDeLaMiniCompetition[0]
@@ -1101,9 +1153,10 @@ const StatsList: React.FC = () => {
               la séance d'un collègue — et les règles ne laissent lire que ses propres séances.
               Un écran muet ici ferait croire à un bug. */}
           <Alert severity="info">
-            Aucune de vos séances n’utilise cette mini-compétition. Le relevé par élève a besoin
-            de la liste des participants d’une séance, et seules les séances que vous avez
-            créées sont lisibles. Le classement ci-dessus, lui, reste complet.
+            Aucune séance que vous avez créée — ou portant sur un groupe que vous menez —
+            n’utilise cette mini-compétition. Le relevé par élève a besoin de la liste des
+            participants d’une séance, et ce sont les seules qui vous soient lisibles. Le
+            classement ci-dessus, lui, reste complet.
           </Alert>
         </Paper>
       )}
@@ -1126,14 +1179,14 @@ const StatsList: React.FC = () => {
               >
                 {seancesDeLaMiniCompetition.map((c) => (
                   <MenuItem key={c.id} value={c.id}>
-                    {c.date} — {c.name || 'séance sans nom'}
+                    {jourFr(c.date)} — {c.name || 'séance sans nom'}
                   </MenuItem>
                 ))}
               </Select>
             </FormControl>
           ) : (
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Séance du {seanceCourante.date}
+              Séance du {jourFr(seanceCourante.date)}
               {seanceCourante.name ? ` — ${seanceCourante.name}` : ''} ·{' '}
               {releve.effectif} élève{releve.effectif > 1 ? 's' : ''}
             </Typography>
