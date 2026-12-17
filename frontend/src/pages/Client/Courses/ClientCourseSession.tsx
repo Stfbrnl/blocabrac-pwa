@@ -143,17 +143,20 @@ const ClientCourseSession: React.FC = () => {
         }
 
         const exercisesIds: string[] = sessionData.exercises || [];
-        const status = getSessionStatus({
-          date: normalizedDate,
-          activatedAt: sessionData.activatedAt,
-          archivedAt: sessionData.archivedAt,
-        });
 
-        // ✅ Tant que la séance n'est pas active/archivée, on ne va même pas chercher
-        // le détail des exercices (nom/instructions/image) : seul le nombre est utile
-        // pour respecter "objectifs visibles, contenu caché".
+        // 🔴 LE CONTENU EST CHARGÉ QUEL QUE SOIT LE STATUT — c'est le défaut ⑤
+        // (docs/plans/2026-12-17-CN-plan-seances-moniteur.md §1). Il ne l'était qu'une fois la
+        // séance activée, au nom d'« objectifs visibles, contenu caché », pendant que les
+        // COMPTEURS, eux, s'affichaient sans condition : l'élève lisait « Mini-compétitions: 1 »
+        // au-dessus d'un corps vide. C'est, mot pour mot, ce qu'un élève d'Alice a rapporté.
+        //
+        // ⚠️ L'invariant à tenir : UN COMPTEUR NON NUL NE DOIT JAMAIS SURPLOMBER UN CORPS VIDE.
+        // La garde était légitime sur la VALIDATION (on ne valide pas avant le coup d'envoi) et
+        // fautive sur la PRÉSENTATION — elle vit désormais dans `canValidate` seul, et une
+        // séance programmée se lit en lecture seule : l'élève voit ce qui l'attend, ce qui est
+        // l'intérêt même d'une séance à venir.
         let exercises: Exercise[] = [];
-        if (status !== 'scheduled') {
+        {
           const exercisesPromises = exercisesIds.map(async (exerciseId: string) => {
             const exerciseDoc = await getDoc(doc(db, 'exercises', exerciseId));
             if (exerciseDoc.exists()) {
@@ -174,11 +177,11 @@ const ClientCourseSession: React.FC = () => {
           exercises = (await Promise.all(exercisesPromises)).filter(Boolean) as Exercise[];
         }
 
-        // ✅ Même règle de visibilité que les exercices : le détail (et donc les
-        // blocs) n'est chargé qu'une fois la séance active/archivée.
+        // ✅ Même traitement que les exercices, et pour la même raison : le défaut y était
+        // identique par construction.
         const miniCompetitionIds: string[] = sessionData.miniCompetitions || [];
         let miniCompetitions: MiniCompetition[] = [];
-        if (status !== 'scheduled' && miniCompetitionIds.length > 0) {
+        if (miniCompetitionIds.length > 0) {
           const miniCompetitionsPromises = miniCompetitionIds.map(async (miniCompetitionId: string) => {
             const miniCompetitionDoc = await getDoc(doc(db, 'mini_competitions', miniCompetitionId));
             if (!miniCompetitionDoc.exists()) return null;
@@ -508,18 +511,49 @@ const ClientCourseSession: React.FC = () => {
         )}
       </Paper>
 
-      {status === 'scheduled' ? (
-        <Alert severity="info">
-          Le contenu de cette séance (exercices) sera visible une fois qu'elle sera activée par votre moniteur, le jour même.
+      {/* 🔴 LE CONTENU EST TOUJOURS RENDU, et ce sont les ALERTES qui disent ce qu'on peut en
+          faire (§1 et §4 du plan). Il était auparavant remplacé en entier par l'une de ces
+          alertes, alors que les compteurs restaient affichés au-dessus. */}
+      {status === 'scheduled' && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Les validations s’ouvriront dès que la monitrice aura activé la séance. En attendant,
+          voici ce qui t’attend.
         </Alert>
-      ) : !isParticipant ? (
-        <Alert severity="error">Vous ne faites pas partie des participants inscrits à cette séance.</Alert>
-      ) : (
-        <>
+      )}
+      {status !== 'scheduled' && !isParticipant && (
+        // ⚠️ §4 : un élève ajouté au groupe APRÈS l'activation voit la séance mais n'est pas au
+        // registre — c'est correct (il n'était pas de la séance), et cela doit être DIT plutôt
+        // que subi. L'ancien message (« Vous ne faites pas partie des participants inscrits »)
+        // ne disait pas quoi faire.
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          Tu n’étais pas inscrit à cette séance ; demande à ta monitrice de te rattacher.
+        </Alert>
+      )}
+      <>
           <Typography variant="h6" sx={{ mb: 2 }}>Exercices</Typography>
-          {status === 'active' && !canValidate && (
+          {status === 'active' && isParticipant && hasOptedOut && (
             <Alert severity="warning" sx={{ mb: 2 }}>
               Vous vous êtes désisté(e) de cette séance : accès à la validation non disponible.
+            </Alert>
+          )}
+          {/* ⚠️ L'invariant du §1 jusqu'au bout : si le document référence un exercice ou une
+              mini-compétition qui n'existe plus, le compteur resterait seul au-dessus du vide —
+              exactement le symptôme qu'on corrige. Une référence morte se DIT. */}
+          {session.exercisesCount > session.exercises.length && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              {session.exercisesCount - session.exercises.length} exercice(s) de cette séance sont
+              introuvables : préviens ta monitrice.
+            </Alert>
+          )}
+          {session.miniCompetitionsCount > session.miniCompetitions.length && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              {session.miniCompetitionsCount - session.miniCompetitions.length} mini-compétition(s)
+              de cette séance sont introuvables : préviens ta monitrice.
+            </Alert>
+          )}
+          {session.exercisesCount === 0 && session.miniCompetitionsCount === 0 && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              Cette séance ne contient ni exercice ni mini-compétition : il n’y a rien à valider ici.
             </Alert>
           )}
           {/* ✅ Largeur relative au lieu de width fixe : 1 carte par ligne sur mobile,
@@ -785,8 +819,7 @@ const ClientCourseSession: React.FC = () => {
               </Button>
             </Box>
           )}
-        </>
-      )}
+      </>
     </Container>
   );
 };
