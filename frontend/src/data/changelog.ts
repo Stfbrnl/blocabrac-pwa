@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 // à chaque nouvelle fonctionnalité visible côté client — l'historique complet vit dans
 // les commits git.
 export const changelog: ChangelogEntry[] = [
+  // ⚠️ Cette entrée décrit UNIQUEMENT la 2.86. Ce qu'un grimpeur CONSTATE : le contenu d'une
+  // séance à venir se lit enfin (il voyait « Mini-compétitions: 1 » suivi de rien). Le reste du
+  // chantier est côté moniteur — on ne l'annonce pas aux grimpeurs, qui n'ont jamais vu le
+  // formulaire de séance.
+  {
+    version: '2.86',
+    date: '2026-12-17',
+    title: 'Le contenu d’une séance à venir se voit enfin',
+    items: [
+      "Une séance à venir montre désormais ses exercices et ses mini-compétitions, avec les blocs : vous voyez ce qui vous attend, et les validations s'ouvrent quand votre moniteur active la séance.",
+      "Quand une séance ne vous est pas ouverte, l'écran dit quoi faire plutôt que de rester vide.",
+    ],
+  },
   // ⚠️ Cette entrée décrit UNIQUEMENT la 2.85. Ce qu'un grimpeur CONSTATE : des voies
   // peuvent désormais s'ouvrir sur un mur sans que ses blocs disparaissent. Le reste du
   // chantier (capacité stockée, présentation dérivée) est un moyen, pas une nouveauté

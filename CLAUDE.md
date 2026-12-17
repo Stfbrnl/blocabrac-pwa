@@ -329,7 +329,22 @@ production.** Le point unique de normalisation est `normaliserDateSeance`
 (`utils/salleEnActivite.ts`), testé sur les formes **réellement** présentes en prod ; **une
 seconde convention de date serait une divergence**, visible un soir sur deux écrans côte à côte.
 ⚠️ Et `getSessionStatus` fait `date.split('-')` : lui passer un `Timestamp` **lève**, donc
-plante l'écran entier. Normaliser AVANT, jamais dans l'appel. Content (exercises, mini-compétitions) is only fetched/shown to clients once a session leaves `scheduled` — "objectifs visibles, contenu caché" until activation. Participants default to the whole group (`Participants: string[]`), with individual opt-out (`optedOut: string[]`) only allowed before activation.
+plante l'écran entier. Normaliser AVANT, jamais dans l'appel.
+
+🔴 **« OBJECTIFS VISIBLES, CONTENU CACHÉ » EST ABANDONNÉ DEPUIS LE 17/12/2026, et ce fichier
+l'affirmait — ne plus l'écrire.** Le contenu (exercices, mini-compétitions, blocs) est chargé et
+affiché **quel que soit le statut**, en **lecture seule** tant que la séance est `scheduled` ; la
+garde ne vit plus que dans `canValidate`. ⚠️ **L'invariant qui l'a remplacée : UN COMPTEUR NON NUL
+NE DOIT JAMAIS SURPLOMBER UN CORPS VIDE.** Les compteurs (`exercisesCount`,
+`miniCompetitionsCount`) s'affichaient **sans condition** pendant que le corps était conditionné :
+un élève lisait « Mini-compétitions: 1 » puis rien, et c'est sous cette forme que le défaut a été
+rapporté — « ils ne voient pas la mini-compétition », transmis comme « ils ne voient pas la
+séance ». La garde était juste sur la **validation**, fausse sur la **présentation**. Tout écart
+restant entre un compteur et son corps (référence morte, séance sans contenu) **s'annonce** à
+l'écran.
+
+Participants default to the whole group (`Participants: string[]`), with individual opt-out
+(`optedOut: string[]`) only allowed before activation.
 
 ### Cross-user visibility: the `classement_profiles` mirroring pattern
 
