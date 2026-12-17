@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 // à chaque nouvelle fonctionnalité visible côté client — l'historique complet vit dans
 // les commits git.
 export const changelog: ChangelogEntry[] = [
+  // ⚠️ Cette entrée décrit UNIQUEMENT la 2.87. Ce qu'un grimpeur CONSTATE : rejoindre un groupe
+  // suffit désormais à voir ses séances — il fallait avant y être au moment exact où la séance
+  // avait été créée. Le reste (registre resynchronisé à l'activation, soupape du moniteur) est un
+  // moyen, pas une nouveauté visible : on ne l'annonce pas.
+  {
+    version: '2.87',
+    date: '2026-12-17',
+    title: 'Les séances de ton groupe s’affichent toutes',
+    items: [
+      "Dès que tu fais partie d'un groupe, tu vois toutes ses séances — même celles qui avaient été créées avant ton arrivée.",
+      "Si une séance a démarré sans toi, elle reste consultable et l'écran t'explique comment ta monitrice peut t'y rattacher.",
+    ],
+  },
   // ⚠️ Cette entrée décrit UNIQUEMENT la 2.86. Ce qu'un grimpeur CONSTATE : le contenu d'une
   // séance à venir se lit enfin (il voyait « Mini-compétitions: 1 » suivi de rien). Le reste du
   // chantier est côté moniteur — on ne l'annonce pas aux grimpeurs, qui n'ont jamais vu le

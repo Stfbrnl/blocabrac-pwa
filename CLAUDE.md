@@ -343,8 +343,24 @@ séance ». La garde était juste sur la **validation**, fausse sur la **présen
 restant entre un compteur et son corps (référence morte, séance sans contenu) **s'annonce** à
 l'écran.
 
-Participants default to the whole group (`Participants: string[]`), with individual opt-out
-(`optedOut: string[]`) only allowed before activation.
+⚠️ **`Participants` est le REGISTRE, pas un filtre d'affichage** — deux rôles qu'il a longtemps
+confondus. La **visibilité** se dérive de l'appartenance au groupe (`ClientCourses.tsx` interroge
+déjà `Groups` puis `courses`, donc **aucune lecture de plus**, et c'est déjà ce qu'autorise
+`firestore.rules` : l'asymétrie règle/écran a disparu). Le **registre**, lui, reste stocké et se
+resynchronise **à l'activation**, dans l'écriture qui pose déjà `activatedAt`. 🔴 **Ne JAMAIS le
+dériver à l'affichage** : `Moniteur/Stats/StatsList.tsx` construit **tout le relevé** depuis ce
+tableau, lignes comprises — un élève sorti du groupe s'effacerait de tous les relevés passés, et
+le suivi du moniteur réécrirait son histoire en silence. ⚠️ **Et rien ne permettrait de figer à
+l'archivage** : `archivedAt` n'est écrit que par un clic manuel, l'archivage automatique à date+1
+est **calculé à l'affichage** sans aucune écriture, et il n'y a pas de Cloud Functions.
+⚠️ Conséquence assumée : un élève ajouté au groupe **après** l'activation voit la séance et ne
+peut pas valider — c'est correct, et l'écran le **dit**. `utils/courseRegistryWrites.ts` est le
+**seul** chemin d'activation (deux écrans l'appellent) ; la soupape est le bouton
+« resynchroniser le registre » de la fiche de séance, **cas limite et non mécanisme principal**.
+
+Individual opt-out (`optedOut: string[]`) is only allowed before activation, and only for an
+account already in the registry — ⚠️ **le bouton de désistement ne s'affiche donc que pour un
+participant**, sinon l'écriture part et la règle la refuse.
 
 ### Cross-user visibility: the `classement_profiles` mirroring pattern
 
