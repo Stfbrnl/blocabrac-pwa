@@ -1,175 +1,208 @@
 [
   {
+    "uid": "0yha38nuqichZYsQP1dqtOz4BEJ2",
+    "existed": true,
+    "realDrift": true,
+    "drift": {
+      "ffmeCategory": {
+        "stored": "U20 (18-19 ans)",
+        "expected": "Séniors (20-39 ans)",
+        "wasAbsent": false
+      }
+    },
+    "fixedAt": "2027-01-01T11:38:12.071Z"
+  },
+  {
+    "uid": "1gq6Jyr4hXaMIDaKQmJVijIQtyW2",
+    "existed": true,
+    "realDrift": true,
+    "drift": {
+      "score": {
+        "stored": 24971,
+        "expected": 24498,
+        "wasAbsent": false
+      },
+      "bouldersValidated": {
+        "stored": 110,
+        "expected": 108,
+        "wasAbsent": false
+      },
+      "colorCounts": {
+        "stored": {
+          "blanc": 2,
+          "jaune": 7,
+          "noir": 13,
+          "bleu": 22,
+          "vert": 16,
+          "violet": 29,
+          "rouge": 21
+        },
+        "expected": {
+          "rouge": 21,
+          "noir": 12,
+          "jaune": 7,
+          "vert": 16,
+          "violet": 28,
+          "bleu": 22,
+          "blanc": 2
+        },
+        "wasAbsent": false
+      },
+      "seasonScore": {
+        "stored": 9746,
+        "expected": 9273,
+        "wasAbsent": false
+      },
+      "seasonColorCounts": {
+        "stored": {
+          "noir": 6,
+          "bleu": 5,
+          "vert": 5,
+          "violet": 14,
+          "rouge": 11
+        },
+        "expected": {
+          "rouge": 11,
+          "noir": 5,
+          "bleu": 5,
+          "violet": 13,
+          "vert": 5
+        },
+        "wasAbsent": false
+      }
+    },
+    "fixedAt": "2027-01-01T11:38:12.071Z"
+  },
+  {
+    "uid": "2S7kOZHWvDOI6v1CWtjUM4Cfqs72",
+    "existed": true,
+    "realDrift": true,
+    "drift": {
+      "ffmeCategory": {
+        "stored": "U14 (12-13 ans)",
+        "expected": "U16 (14-15 ans)",
+        "wasAbsent": false
+      }
+    },
+    "fixedAt": "2027-01-01T11:38:12.071Z"
+  },
+  {
+    "uid": "B8OZzspltwPrOMbdJBjrczFYpNi2",
+    "existed": true,
+    "realDrift": true,
+    "drift": {
+      "ffmeCategory": {
+        "stored": "U10 (8-9 ans)",
+        "expected": "U12 (10-11 ans)",
+        "wasAbsent": false
+      }
+    },
+    "fixedAt": "2027-01-01T11:38:12.071Z"
+  },
+  {
+    "uid": "J7vX5zqtxzYLC0m2k4T8pe55ueg2",
+    "existed": true,
+    "realDrift": true,
+    "drift": {
+      "ffmeCategory": {
+        "stored": "U16 (14-15 ans)",
+        "expected": "U18 (16-17 ans)",
+        "wasAbsent": false
+      }
+    },
+    "fixedAt": "2027-01-01T11:38:12.071Z"
+  },
+  {
     "uid": "KRUvXze9TwZMyG1qXaceIwCsYRF2",
     "existed": true,
     "realDrift": true,
     "drift": {
-      "score": {
-        "stored": 8359,
-        "expected": 8159,
-        "wasAbsent": false
-      },
-      "bouldersValidated": {
-        "stored": 84,
-        "expected": 83,
-        "wasAbsent": false
-      },
-      "colorCounts": {
-        "stored": {
-          "jaune": 12,
-          "vert": 22,
-          "bleu": 28,
-          "violet": 18,
-          "rouge": 4
-        },
-        "expected": {
-          "violet": 17,
-          "jaune": 12,
-          "bleu": 28,
-          "vert": 22,
-          "rouge": 4
-        },
-        "wasAbsent": false
-      },
-      "seasonScore": {
-        "stored": 4048,
-        "expected": 3848,
-        "wasAbsent": false
-      },
-      "seasonColorCounts": {
-        "stored": {
-          "jaune": 6,
-          "vert": 10,
-          "bleu": 11,
-          "violet": 8,
-          "rouge": 4
-        },
-        "expected": {
-          "bleu": 11,
-          "jaune": 6,
-          "vert": 10,
-          "violet": 7,
-          "rouge": 4
-        },
+      "ffmeCategory": {
+        "stored": "U20 (18-19 ans)",
+        "expected": "Séniors (20-39 ans)",
         "wasAbsent": false
       }
     },
-    "fixedAt": "2026-12-01T21:47:02.478Z"
+    "fixedAt": "2027-01-01T11:38:12.071Z"
   },
   {
-    "uid": "bzDctpExtvPFpZGheUQTWSEJzaw1",
+    "uid": "KwyJsa3GHpebdm5zyDzZvTE6gjw1",
     "existed": true,
     "realDrift": true,
     "drift": {
       "score": {
-        "stored": 9223,
-        "expected": 8823,
+        "stored": 736,
+        "expected": 711,
         "wasAbsent": false
       },
       "bouldersValidated": {
-        "stored": 44,
-        "expected": 43,
+        "stored": 18,
+        "expected": 17,
         "wasAbsent": false
       },
       "colorCounts": {
         "stored": {
-          "vert": 2,
-          "noir": 3,
-          "bleu": 10,
-          "rouge": 13,
-          "violet": 16
+          "bleu": 2,
+          "jaune": 4,
+          "vert": 12
         },
         "expected": {
-          "noir": 3,
-          "bleu": 10,
-          "rouge": 12,
-          "violet": 16,
-          "vert": 2
+          "vert": 12,
+          "bleu": 2,
+          "jaune": 3
         },
         "wasAbsent": false
       },
       "seasonScore": {
-        "stored": 6842,
-        "expected": 6442,
-        "wasAbsent": false
-      },
-      "seasonColorCounts": {
-        "stored": {
-          "vert": 2,
-          "noir": 3,
-          "bleu": 7,
-          "rouge": 9,
-          "violet": 10
-        },
-        "expected": {
-          "noir": 3,
-          "bleu": 7,
-          "violet": 10,
-          "rouge": 8,
-          "vert": 2
-        },
-        "wasAbsent": false
-      }
-    },
-    "fixedAt": "2026-12-01T21:47:02.478Z"
-  },
-  {
-    "uid": "nP1TFARqrTgVTZf4Q9dcY1DVju52",
-    "existed": true,
-    "realDrift": true,
-    "drift": {
-      "score": {
-        "stored": 10979,
-        "expected": 10929,
-        "wasAbsent": false
-      },
-      "bouldersValidated": {
-        "stored": 62,
-        "expected": 61,
-        "wasAbsent": false
-      },
-      "colorCounts": {
-        "stored": {
-          "jaune": 5,
-          "bleu": 12,
-          "vert": 10,
-          "noir": 2,
-          "violet": 16,
-          "rouge": 17
-        },
-        "expected": {
-          "rouge": 17,
-          "violet": 16,
-          "jaune": 5,
-          "vert": 9,
-          "bleu": 12,
-          "noir": 2
-        },
-        "wasAbsent": false
-      },
-      "seasonScore": {
-        "stored": 2049,
-        "expected": 1999,
+        "stored": 736,
+        "expected": 711,
         "wasAbsent": false
       },
       "seasonColorCounts": {
         "stored": {
           "bleu": 2,
-          "vert": 4,
-          "noir": 1,
-          "violet": 3,
-          "rouge": 3
+          "jaune": 4,
+          "vert": 12
         },
         "expected": {
-          "vert": 3,
-          "rouge": 3,
+          "vert": 12,
           "bleu": 2,
-          "noir": 1,
-          "violet": 3
+          "jaune": 3
         },
+        "wasAbsent": false
+      },
+      "ffmeCategory": {
+        "stored": "U20 (18-19 ans)",
+        "expected": "Séniors (20-39 ans)",
         "wasAbsent": false
       }
     },
-    "fixedAt": "2026-12-01T21:47:02.478Z"
+    "fixedAt": "2027-01-01T11:38:12.071Z"
+  },
+  {
+    "uid": "eMNIqkeoTYTzIrEA9mSlQKyL9K13",
+    "existed": true,
+    "realDrift": true,
+    "drift": {
+      "ffmeCategory": {
+        "stored": "U18 (16-17 ans)",
+        "expected": "U20 (18-19 ans)",
+        "wasAbsent": false
+      }
+    },
+    "fixedAt": "2027-01-01T11:38:12.071Z"
+  },
+  {
+    "uid": "f8BfHX11h6UXmqN6uud6MDMnKuR2",
+    "existed": true,
+    "realDrift": true,
+    "drift": {
+      "ffmeCategory": {
+        "stored": "U20 (18-19 ans)",
+        "expected": "Séniors (20-39 ans)",
+        "wasAbsent": false
+      }
+    },
+    "fixedAt": "2027-01-01T11:38:12.071Z"
   }
 ]
